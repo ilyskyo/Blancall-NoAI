@@ -1,7 +1,7 @@
 # 硬编码中文棘轮基线（HardcodedChineseRatchetTest 的唯一数据来源）
 # 格式：<相对 app/src/main/java/com/ilyskyo/blancall 的路径>	<允许的处数>
 # 维护：抽取一批就把数字改成实测值；清到 0 就删行（删行即变严）。
-# total 596（全部行之和的上限：只许下调，新增文件只登记实测值）
+# total 604（全部行之和的上限：只许下调，新增文件只登记实测值）
 # 数字由同一套状态机实测得出，不要手写估计值 —— 估计值会让守卫一开始就不准。
 # 放在项目根而不是 app/src 下：Pro 与 Std 源码树不同（Pro 多 AI 文件、Std 多欢迎页），
 # 基线天然不同；放这里就不会被双版一致性守卫当成代码漂移，测试文件也能两版一致。
@@ -15,6 +15,7 @@ data/repository/RecordRepository.kt	10
 algorithm/PdfExporter.kt	9
 notification/ReminderWorker.kt	9
 data/database/ArticleStorage.kt	7
+data/repository/ArticleDeletionManager.kt	8
 data/repository/FsrsStateStore.kt	6
 data/repository/InkStore.kt	6
 ui/reader/ReaderFonts.kt	5
@@ -38,3 +39,12 @@ data/handwriting/HandwritingRecognizer.kt	1
 data/repository/HomeLayoutStore.kt	1
 notification/NotificationHelper.kt	1
 ui/cloze/CustomClozeEditScreen.kt	1
+
+# 文档组导入解析器：中文只出现在教材结构正则（第X章/必修一/【解析】等）与文件名识别关键词里，
+# 属于解析规则而不是 UI 文案；生成内容由上述规则从原文切片，界面文案全部走 strings.xml
+algorithm/AnswerKeyParser.kt	1
+algorithm/ChapterSplitter.kt	6
+algorithm/DocumentRoleDetector.kt	7
+algorithm/PracticePackagePlanner.kt	4
+algorithm/PromptQaExtractor.kt	2
+

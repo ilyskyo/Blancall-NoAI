@@ -708,19 +708,31 @@ object BlancallGenerator {
     )
 
     /**
+     * 反向默写同款分句：先按句末标点切句（处理英文缩写/小数），
+     * 再按逗号/分号/顿号等切分句，标点保留在前一个分句末尾。
+     *
+     * 问答默写逐卡判分也走这一份口径 —— 覆盖率/准确率/顺序必须与反向默写同源，
+     * 否则同一句答案在两种练习里会得到不同分数。
+     */
+    internal fun splitDictationClauses(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        val out = mutableListOf<String>()
+        for (s in SentenceSplitter.split(text)) {
+            for (part in splitByDictationPunctuation(s)) {
+                if (part.isNotBlank()) out.add(part)
+            }
+        }
+        return out
+    }
+
+    /**
      * 反向默写：把段落按分句粒度（逗号/句号等）切分，每个分句挖 1 个空，
      * 然后打乱顺序作为线索，让用户还原顺序并默写原文。
      * @param content 原文（支持中英文混排）
      */
     fun generateDictation(content: String): DictationResult {
         if (content.isBlank()) return DictationResult(emptyList(), emptyList())
-        // 先按句末标点切句（处理英文缩写/小数），再按逗号等切分句
-        val sentences = SentenceSplitter.split(content)
-        val clauses = mutableListOf<String>()
-        for (s in sentences) {
-            val parts = splitByDictationPunctuation(s)
-            clauses.addAll(parts.filter { it.isNotBlank() })
-        }
+        val clauses = splitDictationClauses(content)
         if (clauses.isEmpty()) return DictationResult(emptyList(), emptyList())
 
         // 每个分句挖 1 个空，生成展示文本

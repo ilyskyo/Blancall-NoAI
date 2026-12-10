@@ -237,7 +237,9 @@ internal fun DictationClauseCard(
 @Composable
 internal fun DictationScoreCard(
     result: AnswerChecker.DictationCheckResult,
-    onViewArticleData: (() -> Unit)? = null
+    onViewArticleData: (() -> Unit)? = null,
+    /** 读屏文案模板；问答默写传入自己的（默认仍是反向默写） */
+    a11yScoreRes: Int = com.ilyskyo.blancall.R.string.a11y_dictation_score,
 ) {
     // 入场动画：淡入 + 从下方滑入
     var played by remember { mutableStateOf(false) }
@@ -274,7 +276,7 @@ internal fun DictationScoreCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val scoreDescription = stringResource(
-                    com.ilyskyo.blancall.R.string.a11y_dictation_score, score
+                    a11yScoreRes, score
                 )
                 Text(stringResource(com.ilyskyo.blancall.R.string.dictation_score, score),
                     style = MaterialTheme.typography.titleMedium,

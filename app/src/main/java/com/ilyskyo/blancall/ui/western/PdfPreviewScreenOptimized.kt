@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.western
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -62,6 +64,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 高考 60 篇各篇在完整 PDF（gaokao_full.pdf）中的起始页（0-based，由目录书内页码 +2 生成）。
@@ -230,7 +233,7 @@ fun PdfPreviewScreenOptimized(
     // 打开相邻篇目（替换当前预览页，避免返回栈堆积）
     fun openSiblingPdf(assetPath: String) {
         val currentId = navController.currentBackStackEntry?.destination?.id
-        navController.navigate("pdf_preview?asset=${Uri.encode(assetPath)}") {
+        navController.navigate(AppRoutes.pdfPreview(Uri.encode(assetPath))) {
             if (currentId != null) popUpTo(currentId) { inclusive = true }
             launchSingleTop = true
         }
@@ -254,13 +257,10 @@ fun PdfPreviewScreenOptimized(
         ) {
             BackButton(onClick = { navController.popBackStack() })
             Spacer(Modifier.width(12.dp))
-            Text(
+            TopBarTitle(
                 text = displayTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium
             )
             
             if (textLoaded != null || textPages.isNotEmpty()) {

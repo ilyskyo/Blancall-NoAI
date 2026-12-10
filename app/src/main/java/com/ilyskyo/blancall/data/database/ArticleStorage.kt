@@ -67,6 +67,9 @@ class ArticleStorage(private val filePath: String) {
         withContext(Dispatchers.IO) { loadLatch.await() }
     }
 
+    /** 当前内存中的文章快照。首载完成后才代表磁盘实况（配合 [awaitLoaded] 使用）。 */
+    fun currentArticles(): List<Article> = _articles.value
+
     /**
      * 解析 JSON 字符串为文章列表与最大 id。
      * 单条损坏不会拖垮整库：用 optXxx 降级 + 单条 try/catch 跳过。
@@ -302,6 +305,38 @@ class ArticleStorage(private val filePath: String) {
             // 否则「导入换文件 → 旧快照写回」会把刚恢复的数据覆盖。
             saveToFileLocked()
             created.map { it.id }
+        }
+    }
+
+    /**
+     * 按原 id 恢复文章（删除撤销专用）。
+     *
+     * 与 [insertAll] 不同：这里**不重新分配 id**，因为标题、标签、练习记录、FSRS 状态、
+     * AI 会话的 articleIds 全都以旧 id 为键；换 id 恢复等于把文章恢复成一具空壳。
+     * 窗口内级联数据尚未清理，所以只要文章本体放回原位即可完整还原。
+     * 已存在的 id 跳过，重复撤销不会产生副本。
+     */
+    suspend fun restore(articles: List<Article>): Int {
+        if (articles.isEmpty()) return 0
+        awaitLoaded()
+        return fileMutex.withLock {
+            var restored = 0
+            synchronized(stateLock) {
+                val existing = _articles.value.mapTo(HashSet(_articles.value.size)) { it.id }
+                val add = articles.filter { it.id > 0L && it.id !in existing }
+                if (add.isNotEmpty()) {
+                    _articles.value = _articles.value + add
+                    val maxId = add.maxOf { it.id }
+                    if (maxId >= nextId) nextId = maxId + 1L
+                    if (maxId > idCursor) idCursor = maxId
+                    restored = add.size
+                }
+            }
+            if (restored > 0) {
+                persistIdCursor()
+                saveToFileLocked()
+            }
+            restored
         }
     }
 

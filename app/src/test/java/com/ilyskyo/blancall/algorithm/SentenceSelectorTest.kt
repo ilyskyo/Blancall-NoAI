@@ -58,6 +58,8 @@ class SentenceSelectorTest {
         assertNull(SentenceSelector.articleIdOf("s:abc:def"))
         assertNull(SentenceSelector.articleIdOf("12"))
         assertNull(SentenceSelector.articleIdOf("s:12:"))
+        // 问答卡键形 `s:-<id>:custom` 属另一命名空间，不能被当作负文章号
+        assertNull(SentenceSelector.articleIdOf("s:-1000000000001:custom"))
     }
 
     // ------------------------------------------------------------------

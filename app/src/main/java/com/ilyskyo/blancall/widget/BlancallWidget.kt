@@ -37,14 +37,14 @@ import com.ilyskyo.blancall.R
 import com.ilyskyo.blancall.algorithm.ArticleMemory
 import com.ilyskyo.blancall.algorithm.ArticleMemoryReads
 import com.ilyskyo.blancall.algorithm.MemoryModelConfig
-import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.algorithm.ReviewTemplate
-import com.ilyskyo.blancall.algorithm.SentenceSelector
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
 import com.ilyskyo.blancall.data.repository.ArticleRepository
-import com.ilyskyo.blancall.data.repository.DailySentenceCoordinator
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.RecordRepository
-import com.ilyskyo.blancall.data.repository.SentenceCardStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardSession
+import com.ilyskyo.blancall.data.repository.KnowledgeCardStore
 import com.ilyskyo.blancall.notification.NotificationHelper
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.theme.AppearanceStore
@@ -113,10 +113,11 @@ class BlancallWidget : GlanceAppWidget() {
 
     private data class Snapshot(
         val dueArticles: Int = 0,
-        val dueSentences: Int = 0,
+        val dueKnowledgeCards: Int = 0,
         val firstDueArticleId: Long = -1L,
-        val sentence: String = "",
-        val sentenceTitle: String = "",
+        /** 每日卡展示文本：句子卡片 = 句文，问答卡片 = 问题（不泄露答案）。 */
+        val dailyCardText: String = "",
+        val dailyCardTitle: String = "",
     )
 
     private suspend fun load(context: Context): Snapshot {
@@ -160,25 +161,27 @@ class BlancallWidget : GlanceAppWidget() {
                 .map { it.articleId to it.earliestDue }
             val dueArticles = dueCandidates.size
             val firstDue = dueCandidates.firstOrNull()?.first ?: -1L
-            val articleIds = articles.mapTo(HashSet(articles.size)) { it.id }
-            val dueSentences = sentenceStates.count { (key, state) ->
-                key.startsWith(SentenceSelector.SENTENCE_KEY_PREFIX) &&
-                    FsrsEngine.isDue(state, now) &&
-                    SentenceSelector.articleIdOf(key)?.let { it in articleIds && it !in paused } == true
-            }
-            val today = DailySentenceCoordinator.ensureToday(
-                store = SentenceCardStore.getInstance(filesDir),
+            // 当前配置决定每篇文章练哪些卡：小组件的到期数与每日卡必须与首页/卡片页同口径。
+            val configs = KnowledgeCardSession.configsOf(
+                KnowledgeCardConfigStore.getInstance(filesDir).selectedConfigs()
+            )
+            val today = KnowledgeCardSession.today(
+                store = KnowledgeCardStore.getInstance(filesDir),
+                configs = configs,
                 articles = articles,
                 sentenceStates = sentenceStates,
                 now = now,
                 excludedArticleIds = paused,
+                preferredKind = AppPrefs.knowledgeCardKind,
             )
+            val daily = today.snapshot
+            val isQa = daily?.kind == KnowledgeCardKind.QA
             Snapshot(
                 dueArticles = dueArticles,
-                dueSentences = dueSentences,
+                dueKnowledgeCards = today.totalDue,
                 firstDueArticleId = firstDue,
-                sentence = today?.text.orEmpty(),
-                sentenceTitle = today?.title.orEmpty(),
+                dailyCardText = if (isQa) daily?.question.orEmpty() else daily?.text.orEmpty(),
+                dailyCardTitle = daily?.title.orEmpty(),
             )
         }.getOrDefault(Snapshot())
     }
@@ -193,7 +196,7 @@ class BlancallWidget : GlanceAppWidget() {
                 NotificationHelper.EXTRA_NAV_ACTION,
                 when {
                     snapshot.firstDueArticleId > 0L -> NotificationHelper.NAV_PRACTICE
-                    snapshot.dueSentences > 0 -> NotificationHelper.NAV_SENTENCE_CARDS
+                    snapshot.dueKnowledgeCards > 0 -> NotificationHelper.NAV_KNOWLEDGE_CARDS
                     else -> NotificationHelper.NAV_HOME
                 }
             )
@@ -235,10 +238,10 @@ class BlancallWidget : GlanceAppWidget() {
                         fontSize = 12.sp,
                     ),
                 )
-                if (snapshot.dueSentences > 0) {
+                if (snapshot.dueKnowledgeCards > 0) {
                     Spacer(GlanceModifier.width(8.dp))
                     Text(
-                        text = context.getString(R.string.widget_sentence_due, snapshot.dueSentences),
+                        text = context.getString(R.string.widget_knowledge_card_due, snapshot.dueKnowledgeCards),
                         style = TextStyle(
                             color = ColorProvider(colors.onSurfaceVariant),
                             fontSize = 11.sp,
@@ -246,19 +249,19 @@ class BlancallWidget : GlanceAppWidget() {
                     )
                 }
             }
-            if (wide && snapshot.sentence.isNotBlank()) {
+            if (wide && snapshot.dailyCardText.isNotBlank()) {
                 Spacer(GlanceModifier.height(6.dp))
                 Text(
-                    text = snapshot.sentence,
+                    text = snapshot.dailyCardText,
                     maxLines = 2,
                     style = TextStyle(
                         color = ColorProvider(colors.onSurface),
                         fontSize = 12.sp,
                     ),
                 )
-                if (snapshot.sentenceTitle.isNotBlank()) {
+                if (snapshot.dailyCardTitle.isNotBlank()) {
                     Text(
-                        text = snapshot.sentenceTitle,
+                        text = snapshot.dailyCardTitle,
                         maxLines = 1,
                         style = TextStyle(
                             color = ColorProvider(colors.onSurfaceVariant),

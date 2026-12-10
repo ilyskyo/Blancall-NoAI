@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.settings
@@ -136,22 +136,10 @@ internal enum class SettingsGroup(
         listOf(R.string.theme_color_custom, R.string.material_you),
         R.string.settings_search_alias_theme_color,
     ),
-    FEATURES(
-        R.string.features,
-        listOf(
-            R.string.indent_first_line,
-            R.string.handwriting_symbol_bar,
-            R.string.handwriting_symbols,
-            R.string.handwriting_auto_commit_weak,
-            R.string.keep_wrong_ink,
-            R.string.clear_saved_ink,
-            R.string.sentence_card_anim_title,
-        ),
-        R.string.settings_search_alias_features,
-    ),
     // 阅读外观曾经只能进「阅读模式」才改得到（2026-11-21 用户：设置页里也要能设置）。
     // 这里放的是**全局默认值**：单篇文章改过之后以那篇的存档为准，
     // 所以卡片末尾有一行「让所有文章改用这里的设置」。
+    // 只放阅读模式自身的设置；PDF 预览属于素材库，知识卡片的设置属于 KNOWLEDGE_CARD。
     READING(
         R.string.reading_settings_title,
         listOf(
@@ -163,25 +151,54 @@ internal enum class SettingsGroup(
             R.string.background_section,
             R.string.recitation_mask,
             R.string.mask_color_label,
-            R.string.settings_pdf_view,
             R.string.reader_speed_title,
             R.string.settings_reading_apply_all,
         ),
         R.string.settings_search_alias_reading,
     ),
+    // 句子卡片是首页「每日一句」的复习方式，不是练习页的设置：
+    // 「遮挡回忆」与「首次见到的句子也遮挡」都只作用于句子卡片本身。
+    KNOWLEDGE_CARD(
+        R.string.knowledge_card_settings_title,
+        listOf(
+            R.string.sentence_cloze_toggle,
+            R.string.sentence_cloze_new_toggle,
+            R.string.knowledge_card_anim_title,
+        ),
+        R.string.settings_search_alias_knowledge_card,
+    ),
     // 练习侧原先只有练习页里的 ⋮ 菜单与手写键盘上的切换，设置页完全看不到。
+    // 这里只留「作答时怎么练」：提示、手写输入方式、离开提醒。
     PRACTICE(
         R.string.settings_practice_title,
         listOf(
             R.string.hint_length_toggle,
             R.string.hint_content_toggle,
             R.string.hint_punctuation_toggle,
-            R.string.sentence_cloze_toggle,
-            R.string.sentence_cloze_new_toggle,
             R.string.settings_handwriting_default,
+            R.string.settings_handwriting_mode_switch,
             R.string.settings_practice_back_warn,
         ),
         R.string.settings_search_alias_practice,
+    ),
+    // 手写输入本身的能力（符号栏、低相似度上屏），与「练习时默认用不用手写」分开。
+    HANDWRITING(
+        R.string.handwriting_settings_title,
+        listOf(
+            R.string.handwriting_symbol_bar,
+            R.string.handwriting_symbols,
+            R.string.handwriting_auto_commit_weak,
+        ),
+        R.string.settings_search_alias_handwriting,
+    ),
+    // 错题回顾用的手写墨迹：与手写输入设置不是一回事，与数据备份也不同。
+    WRONG_INK(
+        R.string.wrong_ink_settings_title,
+        listOf(
+            R.string.keep_wrong_ink,
+            R.string.clear_saved_ink,
+        ),
+        R.string.settings_search_alias_wrong_ink,
     ),
     REVIEW(
         R.string.memory_plan,
@@ -213,8 +230,25 @@ internal enum class SettingsGroup(
     ),
     CONTENT(
         R.string.content_management,
-        listOf(R.string.article_tags),
+        listOf(
+            R.string.article_tags,
+            R.string.import_limit_toggle,
+            R.string.indent_first_line,
+            R.string.content_pack_title,
+        ),
         R.string.settings_search_alias_content,
+    ),
+    // 素材库：内置书库启停 + PDF 查看方式。PDF 预览只作用于素材库里的 PDF，
+    // 不属于阅读模式（2026-12-02 用户明确指出的混类）。
+    MATERIAL_LIBRARY(
+        R.string.material_library_settings_title,
+        listOf(
+            R.string.built_in_library,
+            R.string.western_thoughts,
+            R.string.library_gaokao,
+            R.string.settings_pdf_view,
+        ),
+        R.string.settings_search_alias_material_library,
     ),
     DATA(
         R.string.data_section,
@@ -223,19 +257,9 @@ internal enum class SettingsGroup(
             R.string.export_backup,
             R.string.import_backup,
             R.string.data_archive_action,
-        ),
-        R.string.settings_search_alias_data,
-    ),
-    EXTENSIONS(
-        R.string.extensions,
-        listOf(
-            R.string.built_in_library,
-            R.string.western_thoughts,
-            R.string.library_gaokao,
-            R.string.content_pack_title,
             R.string.interchange_title,
         ),
-        R.string.settings_search_alias_extensions,
+        R.string.settings_search_alias_data,
     ),
     // 关于页承载品牌信息与版本号（标准版另有隐私政策入口）；收起态没有可点的子项，
     // 所以 Pro 侧不带副行 —— 空列表时行高自然收窄，不会留一条空白辅助文本。
@@ -254,7 +278,7 @@ internal enum class SettingsGroup(
  * 2026-11-14 的实机反馈是「一级列了 11 行，『关于』和『支持』还各占一行」。
  * 分区是**二级页的排版单位**，没人规定它必须等于一级的入口数 ——
  * 一级只该回答「我想改哪一类东西」，同类低频分区（帮助 / 关于 / 赞赏）在这一层合并，
- * 进去之后仍是各自独立的分区卡片，展开态的 13 个分区也一个字没动。
+ * 进去之后仍是各自独立的分区卡片，展开态的分区本身也一个字没动。
  */
 internal enum class SettingsEntry(
     /** 入口名（取字符串资源，标准版没有 AI 分组）。 */
@@ -272,11 +296,21 @@ internal enum class SettingsEntry(
     ),
     READING(
         R.string.settings_entry_reading,
-        listOf(SettingsGroup.FEATURES, SettingsGroup.READING, SettingsGroup.PRACTICE),
+        listOf(
+            SettingsGroup.READING,
+            SettingsGroup.KNOWLEDGE_CARD,
+            SettingsGroup.PRACTICE,
+            SettingsGroup.HANDWRITING,
+            SettingsGroup.WRONG_INK,
+        ),
     ),
     CONTENT(
         R.string.settings_entry_content,
-        listOf(SettingsGroup.CONTENT, SettingsGroup.DATA, SettingsGroup.EXTENSIONS),
+        listOf(
+            SettingsGroup.CONTENT,
+            SettingsGroup.MATERIAL_LIBRARY,
+            SettingsGroup.DATA,
+        ),
     ),
     ABOUT(
         R.string.settings_entry_about,
@@ -368,12 +402,12 @@ private fun SettingsEntryValue(entry: SettingsEntry, versionName: String) {
         }
 
         SettingsEntry.READING -> {
-            val indent by AppPrefs.autoIndentEnabledFlow.collectAsState()
+            // 首行缩进已随内容管理移出入口，不再计入这里的「已开启 N 项」
             val ink by AppPrefs.keepInkEnabledFlow.collectAsState()
             val tapExit by AppPrefs.sentenceTapExitEnabledFlow.collectAsState()
             val cloze by AppPrefs.sentenceClozeEnabledFlow.collectAsState()
             val pen by AppPrefs.handwritingInputEnabledFlow.collectAsState()
-            val on = (if (indent) 1 else 0) + (if (ink) 1 else 0) + (if (tapExit) 1 else 0) +
+            val on = (if (ink) 1 else 0) + (if (tapExit) 1 else 0) +
                 (if (cloze) 1 else 0) + (if (pen) 1 else 0)
             SettingsValueText(stringResource(R.string.settings_count_on, on))
         }

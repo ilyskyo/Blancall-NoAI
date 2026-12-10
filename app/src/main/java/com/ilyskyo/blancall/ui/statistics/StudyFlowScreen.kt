@@ -1,7 +1,9 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.statistics
+
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import android.text.format.DateFormat
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
@@ -43,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -120,6 +123,7 @@ import com.ilyskyo.blancall.ui.common.StatItem
 import com.ilyskyo.blancall.ui.common.UndoToast
 import com.ilyskyo.blancall.ui.common.animateListItem
 import com.ilyskyo.blancall.ui.common.heroElement
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.rememberAutoHideNavBarOnScroll
 import com.ilyskyo.blancall.ui.common.rememberHaptic
 import com.ilyskyo.blancall.ui.common.pressClick
@@ -143,6 +147,7 @@ import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 学习任务流：把「FSRS 正在计划中的文章」铺成一条按时间推进的时间线。
@@ -214,6 +219,18 @@ fun StudyFlowScreen(navController: NavController) {
         RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath)
     }
     val allRecords by recordRepo.records.collectAsState()
+    // 文章库与记录库都是异步读盘：就绪前不能把空表当成「没有任何学习任务」
+    val articlesReady = rememberDataReady(
+        load = { articleRepo.awaitLoaded() },
+        hasStoredData = { articleRepo.loadedSnapshot().isNotEmpty() },
+        hasObservedData = { articles.isNotEmpty() },
+    )
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
+    var fsrsReady by remember { mutableStateOf(false) }
     var states by remember { mutableStateOf(fsrsStore.allStates()) }
     var pauses by remember { mutableStateOf(fsrsStore.pausedArticles()) }
     var sentenceStates by remember { mutableStateOf(fsrsStore.allSentenceStates()) }
@@ -225,6 +242,7 @@ fun StudyFlowScreen(navController: NavController) {
         pauses = fsrsStore.pausedArticles()
         sentenceStates = fsrsStore.allSentenceStates()
         enrolled = fsrsStore.enrolledArticles()
+        fsrsReady = true
     }
 
     // 跨午夜自动换桶：与统计页同款分钟 ticker
@@ -247,6 +265,8 @@ fun StudyFlowScreen(navController: NavController) {
             template = reviewTemplate,
         )
     }
+    // 三路数据都到位才渲染任务列表：否则会先闪一屏「还没有学习任务」或 0 项统计
+    val dataReady = articlesReady && recordsReady && fsrsReady
     // 「现在可练」只认精确到期（含逾期）；今天晚些时候到期的单独标注，不混进大数字。
     // 未开始的成员也算「可练」，但必须单独报数：不能把「开始第一遍」混称成复习。
     val dueNowCount = tasks.count { it.phase != StudyFlow.Phase.PAUSED && it.due <= nowTick }
@@ -505,10 +525,9 @@ fun StudyFlowScreen(navController: NavController) {
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.flow_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -536,6 +555,14 @@ fun StudyFlowScreen(navController: NavController) {
                     direction = PullReleaseDirection.Up,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+                if (!dataReady) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(Modifier.size(28.dp))
+                    }
+                } else {
                 LazyColumn(
                     state = flowListState,
                         modifier = Modifier
@@ -608,7 +635,7 @@ fun StudyFlowScreen(navController: NavController) {
                         item(key = "flow_empty") {
                             FlowEmptyState(
                                 hasAnyTask = tasks.isNotEmpty(),
-                                onGoArticles = { navController.navigate("list") },
+                                onGoArticles = { navController.navigate(AppRoutes.LIST) },
                             )
                         }
                     } else {
@@ -645,7 +672,7 @@ fun StudyFlowScreen(navController: NavController) {
                                             now = nowTick,
                                             onOpen = {
                                                 haptic()
-                                                navController.navigate("study_task/${task.articleId}")
+                                                navController.navigate(AppRoutes.studyTask(task.articleId))
                                             },
                                             onAdjust = {
                                                 haptic()
@@ -665,6 +692,7 @@ fun StudyFlowScreen(navController: NavController) {
                             FlowForecastCard(forecast = forecast, now = nowTick)
                         }
                     }
+                }
                 }
             }
         }
@@ -1505,7 +1533,7 @@ internal fun FlowTaskRow(
                         if (task.sentenceDue > 0) {
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                stringResource(R.string.flow_sentence_due, task.sentenceDue),
+                                stringResource(R.string.flow_knowledge_card_due, task.sentenceDue),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Macaron.info().ink
                             )

@@ -10,7 +10,9 @@ enum class PracticeMode {
     /** 单词挖空 */
     WORD,
     /** 反向练习 */
-    REVERSE
+    REVERSE,
+    /** 问答默写：复用自建问答卡的问题与答案，逐卡默写判分 */
+    QA
 }
 
 /**
@@ -64,7 +66,7 @@ data class PracticeRecord(
      */
     val sourceArticleIds: List<Long> = emptyList(),
     // 保持 String 以兼容旧 JSON 数据；推荐通过 toPracticeMode() 转换为枚举使用
-    val mode: String,         // "SENTENCE" | "WORD" | "REVERSE"，见 PracticeMode
+    val mode: String,         // "SENTENCE" | "WORD" | "REVERSE" | "QA"，见 PracticeMode
     val totalBlanks: Int,
     val correctCount: Int,
     val mistakes: List<MistakeDetail> = emptyList(),

@@ -24,8 +24,8 @@ enum class ReminderReason {
     StreakContinue,
     /** 有文章 / 句子到期复习 */
     DueReview,
-    /** 句子卡有到期句，或今天还没练句子卡 */
-    SentenceCardDue,
+    /** 知识卡片有到期句，或今天还没练知识卡片 */
+    KnowledgeCardDue,
     /** 今天练习次数未达目标 */
     DailyGoalMissed,
     /** 复习时间还没到，但按当前间隔即将到期（提前告知是哪一篇） */
@@ -105,13 +105,13 @@ data class ReminderPlanItem(
  *
  * ## 优先级（从高到低）
  * `IncompletePractice > DueReview > StartArticle > PracticeAccuracy > ForgettingSoon >
- * TaskDueSoon > DailyGoalMissed > NoStudyToday > WeakContent > SentenceCardDue > StreakContinue`
+ * TaskDueSoon > DailyGoalMissed > NoStudyToday > WeakContent > KnowledgeCardDue > StreakContinue`
  *
  * 拆成三层理解：
  * - **行动召唤层**（前三 + 目标/未学习）：都指向「现在去做点什么」，互斥，最多产出一条；
  * - **提前预警层**（遗忘预知 / 即将到期）：只在没有任何行动召唤时产出，最多一条 ——
  *   已经该复习时再说「明天要复习」是噪音；预警是「今天没事，但别忘」的那一句；
- * - **补充提示层**（薄弱内容 / 句子卡 / 连续学习）：行动召唤之外补一句，最多一条。
+ * - **补充提示层**（薄弱内容 / 知识卡片 / 连续学习）：行动召唤之外补一句，最多一条。
  * 一次最多两条；只有「行动召唤 + 薄弱内容」会同时出现。
  *
  * ## 去重 / 互斥规则与理由
@@ -131,10 +131,10 @@ data class ReminderPlanItem(
  *   `ForgettingSoon`（留存率逼近目标线）比 `TaskDueSoon`（未来 72 小时内到期）更紧急，二者只发一条。
  * - **R5 `WeakContent` 仅在今天已练过时产出**：没练过时应先给门槛最低的召唤；薄弱巩固是
  *   「已经开始之后的下一步」。它允许与**行动召唤**并存 —— 它是一条**具体到「练哪几处」的建议**，
- *   与「该去练习」不重复（这是补充层里唯一的例外，句子卡与连续学习都必须独占）。
- * - **R6 `StreakContinue` 只在「连句子卡提示都没发」时产出**：它是纯正反馈，
- *   只要有任何一个更具体的提示（含句子卡），就不该用正反馈把它顶掉。
- * - **R7 `SentenceCardDue` 只在**没有任何其他提醒**时产出**：句子卡是每日锦上添花，
+ *   与「该去练习」不重复（这是补充层里唯一的例外，知识卡片与连续学习都必须独占）。
+ * - **R6 `StreakContinue` 只在「连知识卡片提示都没发」时产出**：它是纯正反馈，
+ *   只要有任何一个更具体的提示（含知识卡片），就不该用正反馈把它顶掉。
+ * - **R7 `KnowledgeCardDue` 只在**没有任何其他提醒**时产出**：知识卡片是每日锦上添花，
  *   不与任何提醒争夺注意力（尤其不与到期复习同发），保证一天最多一条额外打扰。
  * - **R8 `allowReasons` 在**选择阶段**生效（不是产出后再过滤）**：渠道被关 / 免打扰等外部约束
  *   应让该原因「缺席」，由次高优先级的规则顶上，而不是把整次提醒清空。
@@ -159,7 +159,7 @@ object ReminderPlan {
         ReminderReason.DailyGoalMissed to 6,
         ReminderReason.NoStudyToday to 7,
         ReminderReason.WeakContent to 8,
-        ReminderReason.SentenceCardDue to 9,
+        ReminderReason.KnowledgeCardDue to 9,
         ReminderReason.StreakContinue to 10,
     )
 
@@ -172,10 +172,10 @@ object ReminderPlan {
      * @param dailyGoal 每日练习次数目标（<=0 视为未设置）
      * @param dueArticleCount 已练过、到期待复习的文章数（不含未开始成员）
      * @param dueNewArticleCount 计划中还没练过、已到计划开始时间的文章数
-     * @param dueSentenceCount 到期句子数
+     * @param dueKnowledgeCardCount 到期知识卡片数
      * @param firstDueArticleId 最早到期的复习文章 id（无则 -1），用于深链
      * @param firstNewArticleId 最早到计划开始时间的未练文章 id（无则 -1），用于深链
-     * @param sentenceCardPracticedToday 句子卡今天是否已练
+     * @param knowledgeCardPracticedToday 知识卡片今天是否已练
      * @param hasIncompletePractice 是否有未完成的练习
      * @param incompleteArticleId 未完成练习所属文章 id（无则 -1）
      * @param incompleteRemaining 未完成练习剩余待填空数
@@ -195,10 +195,10 @@ object ReminderPlan {
         dailyGoal: Int,
         dueArticleCount: Int,
         dueNewArticleCount: Int = 0,
-        dueSentenceCount: Int,
+        dueKnowledgeCardCount: Int,
         firstDueArticleId: Long = -1L,
         firstNewArticleId: Long = -1L,
-        sentenceCardPracticedToday: Boolean,
+        knowledgeCardPracticedToday: Boolean,
         hasIncompletePractice: Boolean,
         incompleteArticleId: Long = -1L,
         incompleteRemaining: Int = 0,
@@ -214,7 +214,7 @@ object ReminderPlan {
     ): List<ReminderPlanItem> {
         // now 只用于「最近一次练习是否还新鲜」：跨天去重由 ReminderStateStore 用 DayBucket 负责。
         // 时钟由调用方传入，测试完全不依赖真实时间。
-        val dueReviewCount = dueArticleCount + dueSentenceCount
+        val dueReviewCount = dueArticleCount + dueKnowledgeCardCount
         val out = ArrayList<ReminderPlanItem>(2)
         val freshLowAccuracy = lastPractice?.takeIf {
             it.accuracyPercent < PRACTICE_ACCURACY_REVIEW_THRESHOLD &&
@@ -304,11 +304,11 @@ object ReminderPlan {
         } else if (out.isEmpty()) {
             // 到这里说明：没有任何行动召唤 / 预警，也没有薄弱内容 —— 才轮得到下面两条轻提示
             when {
-                // R7：句子卡只在「一条都没有」时发
-                !sentenceCardPracticedToday && ReminderReason.SentenceCardDue in allowReasons ->
-                    out += ReminderPlanItem(ReminderReason.SentenceCardDue, count = dueSentenceCount)
+                // R7：知识卡片只在「一条都没有」时发
+                !knowledgeCardPracticedToday && ReminderReason.KnowledgeCardDue in allowReasons ->
+                    out += ReminderPlanItem(ReminderReason.KnowledgeCardDue, count = dueKnowledgeCardCount)
 
-                // R6：连续学习再退一步，只在句子卡也无需提示时发
+                // R6：连续学习再退一步，只在知识卡片也无需提示时发
                 hasStudiedToday && streakDays > 0 && ReminderReason.StreakContinue in allowReasons ->
                     out += ReminderPlanItem(ReminderReason.StreakContinue, count = streakDays)
             }

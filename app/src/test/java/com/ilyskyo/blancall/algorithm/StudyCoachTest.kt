@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.algorithm
@@ -38,17 +38,17 @@ class StudyCoachTest {
                 resumables = listOf(
                     StudyCoach.Resumable(9, "未完成", "SENTENCE", 3, 10, now - 1000)
                 ),
-                dueSentenceCount = 4,
+                dueKnowledgeCardCount = 4,
             )
         )
         assertEquals(
-            listOf(StudyCoach.Kind.RESUME, StudyCoach.Kind.REVIEW_ARTICLE, StudyCoach.Kind.SENTENCE_CARDS),
+            listOf(StudyCoach.Kind.RESUME, StudyCoach.Kind.REVIEW_ARTICLE, StudyCoach.Kind.KNOWLEDGE_CARDS),
             plan.items.map { it.kind }
         )
         assertEquals(3, plan.items.size)
         assertEquals(9L, plan.items[0].articleId)
         assertEquals(1L, plan.items[1].articleId)
-        assertEquals(StudyCoach.Kind.SENTENCE_CARDS, plan.items[2].kind)
+        assertEquals(StudyCoach.Kind.KNOWLEDGE_CARDS, plan.items[2].kind)
     }
 
     @Test
@@ -75,14 +75,14 @@ class StudyCoachTest {
                 weakestArticleTitle = "薄弱",
                 weakMistakeCount = 4,
                 mistakeCount = 4,
-                dueSentenceCount = 6,
+                dueKnowledgeCardCount = 6,
                 dailyPracticeGoal = 3,
                 todayPracticeCount = 1,
             )
         )
         assertEquals(3, plan.items.size)
         assertEquals(StudyCoach.Kind.WEAK_ARTICLE, plan.items[0].kind)
-        assertEquals(StudyCoach.Kind.SENTENCE_CARDS, plan.items[1].kind)
+        assertEquals(StudyCoach.Kind.KNOWLEDGE_CARDS, plan.items[1].kind)
         assertEquals(StudyCoach.Kind.MISTAKE_DRILL, plan.items[2].kind)
     }
 
@@ -119,7 +119,7 @@ class StudyCoachTest {
     fun `只有句子卡时按句数估算并给出本次上限`() {
         // 40 句到期、无文章、5 分钟：每句 0.4 分钟 → 12 句 ≈ 4.8 分钟
         val budget = StudyCoach.budget(
-            StudyCoach.Input(now = now, dueSentenceCount = 40),
+            StudyCoach.Input(now = now, dueKnowledgeCardCount = 40),
             5,
         )
         assertTrue(budget.articleIds.isEmpty())
@@ -134,7 +134,7 @@ class StudyCoachTest {
             StudyCoach.Input(
                 now = now,
                 dueArticles = listOf(due(1)),
-                dueSentenceCount = 20,
+                dueKnowledgeCardCount = 20,
             ),
             15,
         )
@@ -298,7 +298,7 @@ class StudyCoachTest {
             weakestArticleId = 2,
             weakestArticleTitle = "薄弱篇",
             weakMistakeCount = 100,
-            dueSentenceCount = 100,
+            dueKnowledgeCardCount = 100,
             mistakeCount = 100,
         )
         val short = StudyCoach.buildPlan(input.copy(goalMinutes = 1))

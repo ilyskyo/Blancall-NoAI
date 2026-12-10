@@ -241,7 +241,7 @@ object Motion {
     // ── 完成页入场（句子卡片「本轮的句子都记完了」）──
     //
     // 四拍：图标弹入 → 标题 → 统计 → 按钮，逐拍放开（步长见 MotionFade.celebrateStep）。
-    // 元素本身**不改布局**，只做 alpha 与上滑（见 SentenceCardViews 的 doneEnter）——
+    // 元素本身**不改布局**，只做 alpha 与上滑（见 KnowledgeCardViews 的 doneEnter）——
     // 那一列是垂直居中的，任何让元素在动画期间改变占位的写法都会把整列推着重排。
 
     /**

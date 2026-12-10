@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.algorithm
@@ -63,6 +63,6 @@ class StudyCoachMemoryModelTest {
         val snapshot = StudyCoach.snapshot(StudyCoach.prepare(source), now)
 
         assertEquals(1, snapshot.dueArticleCount)
-        assertEquals(1, snapshot.sentenceTotalDue)
+        assertEquals(1, snapshot.knowledgeCardTotalDue)
     }
 }

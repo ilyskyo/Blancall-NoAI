@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +63,8 @@ internal fun BackupPickerSheet(
     onClearAll: () -> Unit,
     onExport: () -> Unit,
     onDismissRequest: () -> Unit,
+    /** 体积统计仍在读盘：此时不能显示「没有可备份的数据」 */
+    loading: Boolean = false,
 ) {
     // 没有任何文件的类目直接不展示：列表里挂一行「无数据」只会让面板更长
     val rows = remember(stats) { stats.filter { it.files > 0 } }
@@ -109,6 +112,14 @@ internal fun BackupPickerSheet(
                     .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
+                if (loading) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                    }
+                }
                 rows.forEach { stat ->
                     BackupGroupRow(
                         stat = stat,
@@ -118,7 +129,7 @@ internal fun BackupPickerSheet(
                 }
             }
 
-            if (rows.isEmpty()) {
+            if (!loading && rows.isEmpty()) {
                 Text(
                     stringResource(R.string.backup_pick_nothing),
                     style = MaterialTheme.typography.bodyMedium,

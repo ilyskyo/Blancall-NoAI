@@ -15,10 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -32,8 +29,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -64,15 +59,10 @@ import com.ilyskyo.blancall.ui.common.NavRailWidth
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ilyskyo.blancall.ui.home.HomeScreen
-import com.ilyskyo.blancall.ui.home.SentenceCardScreen
-import com.ilyskyo.blancall.ui.import.ImportScreen
-import com.ilyskyo.blancall.ui.import.ShareImportScreen
+import com.ilyskyo.blancall.ui.home.KnowledgeCardConfigEditScreen
+import com.ilyskyo.blancall.ui.home.KnowledgeCardConfigListScreen
 import com.ilyskyo.blancall.ui.list.ListScreen
-import com.ilyskyo.blancall.ui.practice.PracticeScreen
-import com.ilyskyo.blancall.ui.cloze.CustomClozeEditScreen
-import com.ilyskyo.blancall.ui.cloze.CustomClozeListScreen
 import com.ilyskyo.blancall.ui.reader.ReaderScreen
-import com.ilyskyo.blancall.ui.settings.SettingsScreen
 import com.ilyskyo.blancall.ui.settings.HelpScreen
 import com.ilyskyo.blancall.ui.settings.ContentPackScreen
 import com.ilyskyo.blancall.ui.settings.DataInterchangeScreen
@@ -80,19 +70,11 @@ import com.ilyskyo.blancall.ui.western.WesternThoughtScreen
 import com.ilyskyo.blancall.ui.western.LibraryContentPage
 import com.ilyskyo.blancall.ui.western.PdfPreviewScreen
 import com.ilyskyo.blancall.ui.statistics.OverviewScreen
-import com.ilyskyo.blancall.ui.statistics.StatisticsScreen
 import com.ilyskyo.blancall.ui.statistics.StudyFlowScreen
 import com.ilyskyo.blancall.ui.statistics.StudyTaskDetailScreen
-import com.ilyskyo.blancall.ui.statistics.MistakeNotebookScreen
-import com.ilyskyo.blancall.ui.statistics.PracticeHistoryScreen
-import com.ilyskyo.blancall.ui.tag.TagDetailScreen
 import com.ilyskyo.blancall.ui.onboarding.GuideScreen
 import com.ilyskyo.blancall.ui.onboarding.OnboardingScreen
-import com.ilyskyo.blancall.ui.search.SearchScreen
-import com.ilyskyo.blancall.ui.tag.TagManagerScreen
 import com.ilyskyo.blancall.ui.theme.AppPrefs
-import com.ilyskyo.blancall.ui.viewmodel.BlancallMode
-import com.ilyskyo.blancall.ui.viewmodel.SectionMode
 
 @Composable
 fun AppNavigation() {
@@ -114,25 +96,27 @@ fun AppNavigation() {
     LaunchedEffect(Unit) {
         if (!onboardingSeen && !onboardingLaunched) {
             onboardingLaunched = true
-            navController.navigate("onboarding")
+            navController.navigate(AppRoutes.ONBOARDING)
         }
     }
 
     // 底部导航栏根页面：home/list/overview 固定，开启内置素材库时追加 philo
-    val rootRoutes = listOf("home", "list", "overview") +
-        if (enabledLibraries.isNotEmpty()) listOf("philo") else emptyList()
+    val rootRoutes = listOf(AppRoutes.HOME, AppRoutes.LIST, AppRoutes.OVERVIEW) +
+        if (enabledLibraries.isNotEmpty()) listOf(AppRoutes.PHILO) else emptyList()
     // 按「根 tab 归属」匹配，覆盖各根页面的直接子路由（如 statistics/xxx、philo_content/xxx），
     // 保证进入子页面时底部导航栏仍可见且高亮正确，用户可随时点其它 tab 跳出。
     val currentTab = when {
-        currentRoute == "home" || currentRoute?.startsWith("home/") == true -> 0
-        currentRoute == "list" || currentRoute?.startsWith("list/") == true -> 1
-        currentRoute == "overview" || currentRoute?.startsWith("statistics/") == true ||
-            currentRoute == "study_flow" || currentRoute?.startsWith("study_task/") == true ||
-            currentRoute?.startsWith("mistakes") == true -> 2
+        currentRoute == AppRoutes.HOME || currentRoute?.startsWith(AppRoutes.HOME + "/") == true -> 0
+        currentRoute == AppRoutes.LIST || currentRoute?.startsWith(AppRoutes.LIST + "/") == true -> 1
+        currentRoute == AppRoutes.OVERVIEW ||
+            currentRoute?.startsWith(AppRoutes.STATISTICS_BASE + "/") == true ||
+            currentRoute == AppRoutes.STUDY_FLOW ||
+            currentRoute?.startsWith(AppRoutes.STUDY_TASK_BASE + "/") == true ||
+            currentRoute?.startsWith(AppRoutes.MISTAKES_BASE) == true -> 2
         // 仅素材库卡片页与内容包页（纯 Compose）显示底部导航栏；
         // WebView 内容页（philo_content）不归 tab——隐藏玻璃条，避免液态玻璃
         // 持续折射 WebView 导致的闪烁（与 settings/reader 子页同策略）
-        currentRoute == "philo" || currentRoute == "philo_packs" -> 3
+        currentRoute == AppRoutes.PHILO || currentRoute == AppRoutes.PHILO_PACKS -> 3
         else -> -1
     }
     // 首页不再显示左下角入口按钮（入口已迁移到底部导航栏，导航栏固定启用）
@@ -169,7 +153,7 @@ fun AppNavigation() {
     LaunchedEffect(Unit) {
         NavigationDispatcher.pendingRoute.collect { route ->
             navController.navigate(route) {
-                popUpTo("home") { inclusive = false }
+                popUpTo(AppRoutes.HOME) { inclusive = false }
             }
         }
     }
@@ -179,7 +163,7 @@ fun AppNavigation() {
     LaunchedEffect(Unit) {
         ShareTextDispatcher.events.collect { text ->
             sharedText = text
-            navController.navigate("share_import") { launchSingleTop = true }
+            navController.navigate(AppRoutes.SHARE_IMPORT) { launchSingleTop = true }
         }
     }
 
@@ -274,6 +258,17 @@ fun AppNavigation() {
     val noneExitTransition: (AnimatedContentTransitionScope<*>.() -> ExitTransition) =
         { fadeOut(MotionFade.alpha(MotionFade.tabCross)) }
 
+    // 页面注册拆在 AppSecondaryGraph：转场只在主文件定义一次，注册函数按需取用
+    val navTransitions = AppNavTransitions(
+        enterSlide = enterSlide,
+        exitSlide = exitSlide,
+        popExitSlide = popExitSlide,
+        popEnterSlide = popEnterSlide,
+        popEnterFade = popEnterFade,
+        noneTransition = noneTransition,
+        noneExitTransition = noneExitTransition,
+    )
+
     // ── 预测性返回手势进行中（跟手阶段）的 pop 转场 ──
     //
     // navigation-compose 2.10 起，手势期间只认 NavHost 上的两个 predictivePop* 参数，
@@ -293,16 +288,18 @@ fun AppNavigation() {
         AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition = { _ ->
         when (RevealNav.baseRoute(initialState.destination.route ?: "")) {
             // 根部 tab 页：本来就没有 pop 动画（返回等于退出应用，由 BackHandler 接管）
-            "home", "list", "overview", "philo" -> noneExitTransition()
+            AppRoutes.HOME, AppRoutes.LIST, AppRoutes.OVERVIEW, AppRoutes.PHILO ->
+                noneExitTransition()
             // 下拉出来的任务流：向上收回
-            "study_flow" -> slideOutVertically(
+            AppRoutes.STUDY_FLOW -> slideOutVertically(
                 targetOffsetY = { -it },
                 animationSpec = Motion.pageExit()
             )
             // 任务详情：整页只淡，位移留给共享元素
-            "study_task" -> fadeOut(MotionFade.alpha(MotionFade.exit))
+            AppRoutes.STUDY_TASK_BASE -> fadeOut(MotionFade.alpha(MotionFade.exit))
             // 触点浮起页：缩回点击处（原点来自登记表，不是屏幕中心）
-            "reader", "sentence_cards" -> revealPopExit(popExitSlide())
+            AppRoutes.READER_BASE, AppRoutes.KNOWLEDGE_CARDS_BASE ->
+                revealPopExit(popExitSlide())
             else -> popExitSlide()
         }
     }
@@ -310,12 +307,14 @@ fun AppNavigation() {
     val predictivePopEnterTransition:
         AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { _ ->
         when (RevealNav.baseRoute(targetState.destination.route ?: "")) {
-            "home", "list", "overview", "philo" -> noneTransition()
-            "study_flow" -> EnterTransition.None
-            "study_task" -> fadeIn(MotionFade.alpha(MotionFade.enter))
-            "reader", "sentence_cards" -> revealPopEnter(popEnterSlide())
+            AppRoutes.HOME, AppRoutes.LIST, AppRoutes.OVERVIEW, AppRoutes.PHILO ->
+                noneTransition()
+            AppRoutes.STUDY_FLOW -> EnterTransition.None
+            AppRoutes.STUDY_TASK_BASE -> fadeIn(MotionFade.alpha(MotionFade.enter))
+            AppRoutes.READER_BASE, AppRoutes.KNOWLEDGE_CARDS_BASE ->
+                revealPopEnter(popEnterSlide())
             // 设置系的父页：下层不位移、只淡回（与 popEnterFade 同一条）
-            "settings" -> popEnterFade()
+            AppRoutes.SETTINGS -> popEnterFade()
             else -> popEnterSlide()
         }
     }
@@ -387,10 +386,10 @@ fun AppNavigation() {
         // 压入 home 之上的子页（见上方 LaunchedEffect），完成后 popBackStack 归位。
         // 若以 onboarding 为 startDestination，findStartDestination/popUpTo 锚点
         // 会永久漂移成 onboarding，导致「点首页 tab 回不去/出现预测性返回手势」。
-        startDestination = "home"
+        startDestination = AppRoutes.HOME
     ) {
         composable(
-            "home",
+            AppRoutes.HOME,
             enterTransition = noneTransition,
             exitTransition = noneExitTransition,
             popExitTransition = noneExitTransition,
@@ -401,33 +400,19 @@ fun AppNavigation() {
             }
         }
 
-        composable(
-            "import",
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) {
-            ImportScreen(navController)
-        }
+        appSecondaryDestinations(
+            navController = navController,
+            transitions = navTransitions,
+            sharedText = sharedText,
+            onSharedTextConsumed = { sharedText = null },
+        )
+
+
 
         // 系统分享 / 文本选择菜单进入的确认页
-        composable(
-            "share_import",
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) {
-            ShareImportScreen(
-                navController = navController,
-                initialText = sharedText,
-                onInitialConsumed = { sharedText = null }
-            )
-        }
 
         composable(
-            "list",
+            AppRoutes.LIST,
             enterTransition = noneTransition,
             exitTransition = noneExitTransition,
             popExitTransition = noneExitTransition,
@@ -439,11 +424,35 @@ fun AppNavigation() {
         }
 
         composable(
+            AppRoutes.ARTICLE_GROUPS,
+            enterTransition = enterSlide,
+            exitTransition = exitSlide,
+            popExitTransition = popExitSlide,
+            popEnterTransition = popEnterSlide
+        ) {
+            com.ilyskyo.blancall.ui.list.ArticleGroupsScreen(navController)
+        }
+
+        composable(
+            route = AppRoutes.ARTICLE_GROUP_PATTERN,
+            arguments = listOf(navArgument(AppRoutes.Args.GROUP_ID) { type = NavType.LongType }),
+            enterTransition = enterSlide,
+            exitTransition = exitSlide,
+            popExitTransition = popExitSlide,
+            popEnterTransition = popEnterSlide
+        ) { entry ->
+            com.ilyskyo.blancall.ui.list.ArticleGroupDetailScreen(
+                navController = navController,
+                groupId = entry.longArg(AppRoutes.Args.GROUP_ID, 0L),
+            )
+        }
+
+        composable(
             // read=true：使用引导直达沉浸阅读页（「遮挡自定义」要在阅读页里才能打开）
-            route = "reader/{articleId}?read={read}",
+            route = AppRoutes.READER_PATTERN,
             arguments = listOf(
-                navArgument("articleId") { type = NavType.LongType },
-                navArgument("read") {
+                navArgument(AppRoutes.Args.ARTICLE_ID) { type = NavType.LongType },
+                navArgument(AppRoutes.Args.READ) {
                     type = NavType.BoolType
                     defaultValue = false
                 }
@@ -455,8 +464,8 @@ fun AppNavigation() {
             popExitTransition = { revealPopExit(popExitSlide()) },
             popEnterTransition = { revealPopEnter(popEnterSlide()) }
         ) { backStackEntry ->
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: 0L
-            val startReading = backStackEntry.arguments?.getBoolean("read") ?: false
+            val articleId = backStackEntry.longArg(AppRoutes.Args.ARTICLE_ID, 0L)
+            val startReading = backStackEntry.boolArg(AppRoutes.Args.READ, false)
             RevealPageShell(backStackEntry.id) {
                 HeroEntry(this) {
                     ReaderScreen(navController, articleId, startReading)
@@ -464,143 +473,54 @@ fun AppNavigation() {
             }
         }
 
+        // 句子卡片：按文章的配置列表（配置一/配置二…，当前配置决定这篇文章练哪些卡）
+        composable(
+            route = AppRoutes.KNOWLEDGE_CARD_CONFIGS_PATTERN,
+            arguments = listOf(
+                navArgument(AppRoutes.Args.ARTICLE_ID) { type = NavType.LongType },
+            ),
+            enterTransition = enterSlide,
+            exitTransition = exitSlide,
+            popExitTransition = popExitSlide,
+            popEnterTransition = popEnterSlide
+        ) { backStackEntry ->
+            val articleId = backStackEntry.longArg(AppRoutes.Args.ARTICLE_ID, 0L)
+            KnowledgeCardConfigListScreen(navController, articleId)
+        }
+
+        // 句子卡片配置编辑页（原句卡 + 自定义问答混排）
+        composable(
+            route = AppRoutes.KNOWLEDGE_CARD_CONFIG_EDIT_PATTERN,
+            arguments = listOf(
+                navArgument(AppRoutes.Args.ARTICLE_ID) { type = NavType.LongType },
+                navArgument(AppRoutes.Args.CONFIG_ID) {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                },
+            ),
+            enterTransition = enterSlide,
+            exitTransition = exitSlide,
+            popExitTransition = popExitSlide,
+            popEnterTransition = popEnterSlide
+        ) { backStackEntry ->
+            val articleId = backStackEntry.longArg(AppRoutes.Args.ARTICLE_ID, 0L)
+            val configId = backStackEntry.longArg(AppRoutes.Args.CONFIG_ID, -1L)
+            KnowledgeCardConfigEditScreen(navController, articleId, configId)
+        }
+
         // 自定义挖空配置列表页（新建 / 点击编辑或直接开练 / 长按开始练习·重命名·删除）
         // pick=true：来自模式选择「练一把」流程，点配置直接开始练习
-        composable(
-            route = "custom_cloze_list/{articleId}?pick={pick}",
-            arguments = listOf(
-                navArgument("articleId") { type = NavType.LongType },
-                navArgument("pick") {
-                    type = NavType.StringType
-                    defaultValue = "false"
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: 0L
-            val pick = backStackEntry.arguments?.getString("pick") == "true"
-            CustomClozeListScreen(navController, articleId, pick)
-        }
 
         // 自定义挖空模板编辑页（按文章保存多套配置）；pick=true：保存后直接开始练习
-        composable(
-            route = "custom_cloze_edit/{articleId}?configId={configId}&pick={pick}",
-            arguments = listOf(
-                navArgument("articleId") { type = NavType.LongType },
-                navArgument("configId") {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                },
-                navArgument("pick") {
-                    type = NavType.StringType
-                    defaultValue = "false"
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: 0L
-            val configId = backStackEntry.arguments?.getLong("configId") ?: -1L
-            val pick = backStackEntry.arguments?.getString("pick") == "true"
-            CustomClozeEditScreen(navController, articleId, configId, pick)
-        }
+
+        // 问答默写：复用自建问答卡的问题与答案，独立于四种挖空练习。
+        // 入口在练习模式选择器的第 5 项（PickerSelection.QaDictation）。
+
+
+
 
         composable(
-            route = "practice/{articleId}?mode={mode}&resume={resume}&sectionMode={sectionMode}&configId={configId}&focusSentence={focusSentence}&oneShot={oneShot}&budget={budget}&guide={guide}",
-            arguments = listOf(
-                navArgument("articleId") { type = NavType.LongType },
-                navArgument("mode") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-                navArgument("resume") {
-                    type = NavType.StringType
-                    defaultValue = "false"
-                },
-                navArgument("sectionMode") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-                navArgument("configId") {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                },
-                navArgument("focusSentence") {
-                    // 句级薄弱榜直达（B3-1）：只练该句所在段；-1 = 不聚焦
-                    type = NavType.IntType
-                    defaultValue = -1
-                },
-                navArgument("oneShot") {
-                    // 一次性挖空 token（遮挡转练 / 错题只练这一批）；0 = 无
-                    type = NavType.LongType
-                    defaultValue = 0L
-                },
-                navArgument("budget") {
-                    // 时间预算（分钟）；0 = 无。到点只提醒收尾，不强制中断。
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument("guide") {
-                    // 使用引导进入：模式选择卡上多一句「先选模式再拖标题」的说明
-                    type = NavType.BoolType
-                    defaultValue = false
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: 0L
-            val modeStr = backStackEntry.arguments?.getString("mode") ?: ""
-            val resumeStr = backStackEntry.arguments?.getString("resume") ?: "false"
-            val sectionModeStr = backStackEntry.arguments?.getString("sectionMode") ?: ""
-            val initialMode = try { BlancallMode.valueOf(modeStr) } catch (_: IllegalArgumentException) { null }
-            val initialSectionMode = try { SectionMode.valueOf(sectionModeStr) } catch (_: IllegalArgumentException) { null }
-            PracticeScreen(
-                navController, listOf(articleId), initialMode,
-                resume = resumeStr == "true",
-                initialSectionMode = initialSectionMode,
-                initialConfigId = backStackEntry.arguments?.getLong("configId") ?: -1L,
-                initialFocusSentence = backStackEntry.arguments?.getInt("focusSentence") ?: -1
-            )
-        }
-
-        composable(
-            route = "cross/{articleIds}?budget={budget}",
-            arguments = listOf(
-                navArgument("articleIds") { type = NavType.StringType },
-                navArgument("budget") {
-                    type = NavType.IntType
-                    defaultValue = 0
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            val idsStr = backStackEntry.arguments?.getString("articleIds") ?: ""
-            val ids = idsStr.split(",").mapNotNull { it.toLongOrNull() }
-            if (ids.isEmpty()) {
-                // ids 为空时不进入练习（避免 PracticeScreen 永远"准备中"），返回首页
-                LaunchedEffect(Unit) {
-                    navController.navigate("home") {
-                        popUpTo("home") { inclusive = true }
-                    }
-                }
-            } else {
-                PracticeScreen(navController, ids)
-            }
-        }
-
-        composable(
-            "overview",
+            AppRoutes.OVERVIEW,
             enterTransition = noneTransition,
             exitTransition = noneExitTransition,
             popExitTransition = noneExitTransition,
@@ -613,7 +533,7 @@ fun AppNavigation() {
         // 新页从顶部向下盖住统计页，返回时向上收回；旧页保持原地（不再横向让位），
         // 否则「下拉出来的一页」会被读成一次普通的前进导航。
         composable(
-            "study_flow",
+            AppRoutes.STUDY_FLOW,
             enterTransition = {
                 slideInVertically(
                     initialOffsetY = { -it },
@@ -636,173 +556,42 @@ fun AppNavigation() {
 
         // 任务详情：与任务卡共用 hero 节点；整页只做淡入淡出，把位移让给共享元素
         composable(
-            route = "study_task/{articleId}",
+            route = AppRoutes.STUDY_TASK_PATTERN,
             arguments = listOf(
-                navArgument("articleId") { type = NavType.LongType }
+                navArgument(AppRoutes.Args.ARTICLE_ID) { type = NavType.LongType }
             ),
             enterTransition = { fadeIn(MotionFade.alpha(MotionFade.enter)) },
             exitTransition = { fadeOut(MotionFade.alpha(MotionFade.exit)) },
             popExitTransition = { fadeOut(MotionFade.alpha(MotionFade.exit)) },
             popEnterTransition = { fadeIn(MotionFade.alpha(MotionFade.enter)) }
         ) { backStackEntry ->
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: 0L
+            val articleId = backStackEntry.longArg(AppRoutes.Args.ARTICLE_ID, 0L)
             HeroEntry(this) {
                 StudyTaskDetailScreen(navController, articleId)
             }
         }
 
-        composable(
-            "settings",
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            // 返回时下层（设置页）不位移、只淡入，见 popEnterFade 的说明
-            popEnterTransition = popEnterFade
-        ) {
-            SettingsScreen(navController)
-        }
 
         // 今日计划：首页计划卡点开后的全部清单（数组只在清单里看，首页仍只给三条）
-        composable(
-            "today_plan",
-            enterTransition = { fadeIn(MotionFade.alpha(MotionFade.enter)) },
-            exitTransition = { fadeOut(MotionFade.alpha(MotionFade.exit)) },
-            popExitTransition = { fadeOut(MotionFade.alpha(MotionFade.exit)) },
-            popEnterTransition = { fadeIn(MotionFade.alpha(MotionFade.enter)) }
-        ) {
-            HeroEntry(this) {
-                com.ilyskyo.blancall.ui.home.TodayPlanScreen(navController)
-            }
-        }
 
         // 待复习清单：首页「要复习的任务」卡点开，分「今日到期 / 已逾期」两组
-        composable(
-            "due_list",
-            enterTransition = { fadeIn(MotionFade.alpha(MotionFade.enter)) },
-            exitTransition = { fadeOut(MotionFade.alpha(MotionFade.exit)) },
-            popExitTransition = { fadeOut(MotionFade.alpha(MotionFade.exit)) },
-            popEnterTransition = { fadeIn(MotionFade.alpha(MotionFade.enter)) }
-        ) {
-            HeroEntry(this) {
-                com.ilyskyo.blancall.ui.home.DueListScreen(navController)
-            }
-        }
 
         // 首页搜索页（搜索标题 / 正文 / 添加日期）
-        composable(
-            "search",
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) {
-            HeroEntry(this) {
-                SearchScreen(navController)
-            }
-        }
 
         // 文章标签管理页（设置 → 内容管理 → 文章标签；?tagId= 时直接打开该标签的文章管理）
-        composable(
-            route = "tag_manager?tagId={tagId}",
-            arguments = listOf(
-                navArgument("tagId") {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            TagManagerScreen(
-                navController,
-                initialTagId = backStackEntry.arguments?.getLong("tagId") ?: -1L,
-            )
-        }
 
         // 标签主页：统计 / 跨文复习 / 句子卡 / 文章列表 / 管理文章
-        composable(
-            route = "tag/{tagId}",
-            arguments = listOf(
-                navArgument("tagId") { type = NavType.LongType }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            val tagId = backStackEntry.arguments?.getLong("tagId") ?: -1L
-            TagDetailScreen(navController, tagId)
-        }
 
         // 全部练习记录：日历按日 / 弱点画像按错误类型下钻；也承载跨文记录
-        composable(
-            route = "practice_history?day={day}&errorType={errorType}",
-            arguments = listOf(
-                navArgument("day") {
-                    type = NavType.LongType
-                    defaultValue = 0L
-                },
-                navArgument("errorType") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            PracticeHistoryScreen(
-                navController,
-                initialDayEpoch = backStackEntry.arguments?.getLong("day") ?: 0L,
-                initialErrorType = backStackEntry.arguments?.getString("errorType").orEmpty(),
-            )
-        }
 
         // 句子卡片大卡片界面（首页小卡片点入；华为堆叠形态：划卡 + 三键评级）
-        // limit：时长预算入口按分钟折算的本次句数上限；0 = 不限（日常进入与「复习全部」）
+        // limit：时长预算入口按分钟折算的本次卡数上限；0 = 不限（日常进入与「复习全部」）
         // articleId / tagId：从文章详情页/任务详情/标签主页进入时的来源限定（-1 = 不限定）
-        composable(
-            route = "sentence_cards?limit={limit}&articleId={articleId}&tagId={tagId}",
-            arguments = listOf(
-                navArgument("limit") {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-                navArgument("articleId") {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                },
-                navArgument("tagId") {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                }
-            ),
-            enterTransition = { revealEnter(enterSlide()) },
-            exitTransition = { revealExit(exitSlide()) },
-            popExitTransition = { revealPopExit(popExitSlide()) },
-            popEnterTransition = { revealPopEnter(popEnterSlide()) }
-        ) { backStackEntry ->
-            val limit = backStackEntry.arguments?.getInt("limit") ?: 0
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: -1L
-            val tagId = backStackEntry.arguments?.getLong("tagId") ?: -1L
-            RevealPageShell(backStackEntry.id) {
-                HeroEntry(this) {
-                    SentenceCardScreen(
-                        navController,
-                        queueLimit = limit,
-                        scopeArticleId = articleId,
-                        scopeTagId = tagId,
-                    )
-                }
-            }
-        }
+        // focus：首页每日卡片点入时要定位的卡片键（空 = 按首个未评卡定位）
 
         // 首次使用引导页（首启自动进入；设置里可从「帮助」重看）
         composable(
-            "onboarding",
+            AppRoutes.ONBOARDING,
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
@@ -813,7 +602,7 @@ fun AppNavigation() {
 
         // 操作地图：从设置「帮助 → 使用引导」进入，逐条把隐藏操作带到真界面上重演
         composable(
-            "guide",
+            AppRoutes.GUIDE,
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
@@ -823,7 +612,7 @@ fun AppNavigation() {
         }
 
         composable(
-            "help",
+            AppRoutes.HELP,
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
@@ -834,7 +623,7 @@ fun AppNavigation() {
 
         // 内容包（设置 → 拓展功能）
         composable(
-            "content_packs",
+            AppRoutes.CONTENT_PACKS,
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
@@ -845,7 +634,7 @@ fun AppNavigation() {
 
         // 数据互换（JSON 导出 / CSV 导入）
         composable(
-            "data_interchange",
+            AppRoutes.DATA_INTERCHANGE,
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
@@ -857,7 +646,7 @@ fun AppNavigation() {
         // 内置素材库卡片页（底部「素材库」tab 进入，同级根页面，无返回键）
         // 与 home/list/overview 一样：底部导航模式下 tab 切换无动画，直接出现
         composable(
-            "philo",
+            AppRoutes.PHILO,
             enterTransition = noneTransition,
             exitTransition = noneExitTransition,
             popExitTransition = noneExitTransition,
@@ -869,7 +658,7 @@ fun AppNavigation() {
         // 素材库内容包页：从素材库根 tab 进入，保留底部导航并高亮素材库；
         // 设置里的「内容包」仍走 content_packs（设置子页，不显示底栏）。
         composable(
-            "philo_packs",
+            AppRoutes.PHILO_PACKS,
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
@@ -880,74 +669,38 @@ fun AppNavigation() {
 
         // 素材库内容页（点卡片进入对应库 WebView）
         composable(
-            route = "philo_content/{libraryId}",
+            route = AppRoutes.PHILO_CONTENT_PATTERN,
             arguments = listOf(
-                navArgument("libraryId") { type = NavType.StringType }
+                navArgument(AppRoutes.Args.LIBRARY_ID) { type = NavType.StringType }
             ),
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
             popEnterTransition = popEnterSlide
         ) { backStackEntry ->
-            val libraryId = backStackEntry.arguments?.getString("libraryId") ?: "western"
+            val libraryId = backStackEntry.stringArg(AppRoutes.Args.LIBRARY_ID, "western")
             LibraryContentPage(navController, libraryId)
         }
 
         // 内置 PDF 预览页（点开素材库单篇 PDF 在 app 内预览）
         composable(
-            route = "pdf_preview?asset={asset}&title={title}",
+            route = AppRoutes.PDF_PREVIEW_PATTERN,
             arguments = listOf(
-                navArgument("asset") { type = NavType.StringType; defaultValue = "" },
-                navArgument("title") { type = NavType.StringType; defaultValue = "" }
+                navArgument(AppRoutes.Args.ASSET) { type = NavType.StringType; defaultValue = "" },
+                navArgument(AppRoutes.Args.TITLE) { type = NavType.StringType; defaultValue = "" }
             ),
             enterTransition = enterSlide,
             exitTransition = exitSlide,
             popExitTransition = popExitSlide,
             popEnterTransition = popEnterSlide
         ) { backStackEntry ->
-            val asset = backStackEntry.arguments?.getString("asset") ?: ""
-            val title = backStackEntry.arguments?.getString("title") ?: ""
+            val asset = backStackEntry.stringArg(AppRoutes.Args.ASSET, "")
+            val title = backStackEntry.stringArg(AppRoutes.Args.TITLE, "")
             PdfPreviewScreen(navController, asset, title.takeIf { it.isNotBlank() })
         }
 
-        composable(
-            route = "statistics/{articleId}",
-            arguments = listOf(
-                navArgument("articleId") { type = NavType.LongType }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            val articleId = backStackEntry.arguments?.getLong("articleId") ?: 0L
-            StatisticsScreen(navController, articleId)
-        }
 
         // 错题本：文章统计页 / 总览页进入；articleId=-1 表示全部文章
-        composable(
-            route = "mistakes?articleId={articleId}&errorType={errorType}",
-            arguments = listOf(
-                navArgument("articleId") {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                },
-                navArgument("errorType") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            ),
-            enterTransition = enterSlide,
-            exitTransition = exitSlide,
-            popExitTransition = popExitSlide,
-            popEnterTransition = popEnterSlide
-        ) { backStackEntry ->
-            MistakeNotebookScreen(
-                navController,
-                initialArticleId = backStackEntry.arguments?.getLong("articleId") ?: -1L,
-                initialErrorType = backStackEntry.arguments?.getString("errorType").orEmpty(),
-            )
-        }
 
     } // close NavHost
     } // close HeroTransitionHost
@@ -1005,7 +758,7 @@ fun AppNavigation() {
 /**
  * 底部导航根页面【平级切换】：四个 tab 都以「home」为唯一锚点（不依赖
  * findStartDestination——start 恒定是 home，物理上也就是栈底）。
- * - popUpTo("home") 先把当前页上方的一切弹回 home（saveState 保留子页状态），
+ * - popUpTo(AppRoutes.HOME) 先把当前页上方的一切弹回 home（saveState 保留子页状态），
  *   保证栈底唯一、home 永不重复入栈；
  * - 点「首页」时 home 一定是当前栈顶 ⇒ launchSingleTop 命中（同页不重入），
  *   直接把用户带回栈底本身——不会产生可返回的子页，也就没有预测性返回手势。
@@ -1017,7 +770,7 @@ fun NavController.navigateToTab(route: String) {
         // 根 tab 平级切换：不保存/恢复页面状态。
         // saveState/restoreState 会让上一页（如首页品牌栏）在状态恢复后残留子组合，
         // 造成“首页⇄我的文章”切换时标题残影重叠；去掉后切走即彻底销毁页面，无残留。
-        popUpTo("home") {
+        popUpTo(AppRoutes.HOME) {
             inclusive = false
             saveState = false
         }

@@ -11,7 +11,7 @@ import com.ilyskyo.blancall.R
 /**
  * 通知渠道拆分。
  *
- * 旧实现只有一个 `study_reminder` 渠道，用户要么全收、要么全关 —— 一个只想关掉「句子卡」
+ * 旧实现只有一个 `study_reminder` 渠道，用户要么全收、要么全关 —— 一个只想关掉「知识卡片」
  * 但保留「到期复习」的人无处可去，最后往往是把整个提醒关掉。按语义拆成多个渠道后，
  * 每种打扰都能被单独关掉，这也是 Android 8+ 渠道机制存在的本意。
  *
@@ -25,8 +25,11 @@ object NotificationChannels {
     /** 到期与待开始（文章 / 句子到期复习，或计划中的文章该开始第一遍） */
     const val CHANNEL_DUE_REVIEW = "due_review"
 
-    /** 句子卡（每日一句 / 到期句） */
-    const val CHANNEL_SENTENCE_CARD = "sentence_card"
+    /** 知识卡片（句子卡片 / 问答卡片的到期与每日提醒） */
+    const val CHANNEL_KNOWLEDGE_CARD = "knowledge_card"
+
+    /** 旧渠道 ID：仅用于升级时把用户的开关状态搬到新渠道，随后删除旧渠道。 */
+    private const val LEGACY_CHANNEL_SENTENCE_CARD = "sentence_card"
 
     /** 继续完成与今日目标（未完成练习、今日未学习、薄弱内容、连续学习、目标未达） */
     const val CHANNEL_GOAL = "continue_goal"
@@ -59,7 +62,7 @@ object NotificationChannels {
      */
     val REMINDER_CHANNEL_IDS: List<String> = listOf(
         CHANNEL_DUE_REVIEW,
-        CHANNEL_SENTENCE_CARD,
+        CHANNEL_KNOWLEDGE_CARD,
         CHANNEL_GOAL,
         CHANNEL_PRACTICE,
     )
@@ -88,7 +91,7 @@ object NotificationChannels {
         ReminderReason.TaskDueSoon,
         ReminderReason.ForgettingSoon -> CHANNEL_DUE_REVIEW
 
-        ReminderReason.SentenceCardDue -> CHANNEL_SENTENCE_CARD
+        ReminderReason.KnowledgeCardDue -> CHANNEL_KNOWLEDGE_CARD
 
         ReminderReason.PracticeAccuracy -> CHANNEL_PRACTICE
 
@@ -105,6 +108,8 @@ object NotificationChannels {
      */
     fun createAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        // 升级迁移：旧「句子卡」渠道的开关状态搬到新渠道后再删除旧渠道。
+        migrateLegacySentenceChannel(context, manager)
         // minSdk 26 ⇒ 渠道 API 恒可用，无需 Build.VERSION 判断
         manager.createNotificationChannel(
             channel(
@@ -117,9 +122,9 @@ object NotificationChannels {
         manager.createNotificationChannel(
             channel(
                 context,
-                CHANNEL_SENTENCE_CARD,
-                R.string.notif_channel_sentence_name,
-                R.string.notif_channel_sentence_desc,
+                CHANNEL_KNOWLEDGE_CARD,
+                R.string.notif_channel_knowledge_card_name,
+                R.string.notif_channel_knowledge_card_desc,
             )
         )
         manager.createNotificationChannel(
@@ -156,6 +161,31 @@ object NotificationChannels {
                 showBadge = false,
             )
         )
+    }
+
+    /**
+     * 旧「句子卡」渠道 → 新「知识卡片」渠道。
+     *
+     * 渠道 ID 变更不能让用户此前「关掉 / 静音」的选择丢失：先把旧渠道的重要性、
+     * 声音与振动设置复制到新渠道，再删除旧渠道（否则系统设置里会留下一个失效的旧开关）。
+     */
+    private fun migrateLegacySentenceChannel(context: Context, manager: NotificationManager) {
+        val legacy = manager.getNotificationChannel(LEGACY_CHANNEL_SENTENCE_CARD) ?: return
+        if (manager.getNotificationChannel(CHANNEL_KNOWLEDGE_CARD) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_KNOWLEDGE_CARD,
+                context.getString(R.string.notif_channel_knowledge_card_name),
+                legacy.importance,
+            ).apply {
+                description = context.getString(R.string.notif_channel_knowledge_card_desc)
+                setShowBadge(legacy.canShowBadge())
+                setSound(legacy.sound, legacy.audioAttributes)
+                enableVibration(legacy.shouldVibrate())
+                legacy.vibrationPattern?.let { vibrationPattern = it }
+            }
+            manager.createNotificationChannel(channel)
+        }
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_SENTENCE_CARD)
     }
 
     private fun channel(

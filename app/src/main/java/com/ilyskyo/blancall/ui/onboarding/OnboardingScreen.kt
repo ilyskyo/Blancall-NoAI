@@ -137,7 +137,7 @@ fun OnboardingScreen(
         } else {
             // 引导页恒为压入 home 之上的子页（AppNavigation 恒以 home 为 startDestination），
             // 完成即弹栈归位到 home；栈底 home 不被触碰，锚点永不漂移。
-            // 注意：这里绝不使用 popUpTo("home"){inclusive=true}——若 home 已不在栈中
+            // 注意：这里绝不使用 popUpTo(AppRoutes.HOME){inclusive=true}——若 home 已不在栈中
             // 会 no-op 把引导页变成僵尸栈底，导致点「首页」tab 失效。
             navController.popBackStack()
         }

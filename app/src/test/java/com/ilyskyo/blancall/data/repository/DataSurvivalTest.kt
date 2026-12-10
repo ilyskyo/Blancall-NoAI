@@ -264,4 +264,26 @@ class HomeLayoutStoreSurvivalTest {
 
         store.saveCards(listOf(cardA))           // 收尾，别影响其它用例
     }
+
+    /**
+     * 旧版布局把每日卡写成 id="sentence" / type="SENTENCE"。
+     * 读盘必须先迁移成 knowledge / KNOWLEDGE_CARD，否则老用户升级后首页会整张卡消失
+     * （type 解析失败会被跳过，defaultCards 也不会补回已被删掉的那张）。
+     */
+    @Test
+    fun `旧句子卡片布局读盘时迁移为知识卡片`() {
+        val file = File(dir, "home_layout.json")
+        val healthy = if (file.exists()) file.readText() else ""
+        file.writeText(
+            """{"version":1,"cards":[{"id":"sentence","type":"SENTENCE","refId":-1,""" +
+                """"colSpan":2,"rowSpan":1,"pinned":false,"title":""}]}"""
+        )
+        val cards = store.getCards()
+        assertEquals(1, cards.size)
+        assertEquals(HomeLayoutStore.CARD_ID_KNOWLEDGE_CARD, cards[0].id)
+        assertEquals(HomeLayoutStore.CardType.KNOWLEDGE_CARD, cards[0].type)
+
+        if (healthy.isBlank()) file.delete() else file.writeText(healthy)
+        store.getCards()   // 收尾：让缓存回到健康内容
+    }
 }

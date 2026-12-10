@@ -16,7 +16,7 @@ import org.junit.Test
  * 数据：
  * - 文章 1 带标签 甲；文章 2 带标签 乙；文章 3 带标签 甲+乙
  */
-class SentenceCardPoolTest {
+class KnowledgeCardPoolTest {
 
     private fun article(id: Long) = Article(id = id, title = "文章$id", content = "正文$id")
     private fun tag(id: Long, name: String) = Tag(id = id, name = name, color = 0xEE9DB4)

@@ -167,11 +167,9 @@ git clone https://github.com/ilyskyo/Blancall-NoAI.git
 
 > **许可范围说明**：MIT 许可证的商业使用授权适用于本项目源代码；唯一例外是应用内置的手写识别模型权重文件（`app/src/main/assets/hccr`、`hccr_en`），因训练数据授权限制不在商业授权范围内，仅供学习、研究用途（详见下方「手写识别模型」）。
 
-### 字体
+### 应用图标
 
-应用图标左上角的圆形标识图形使用 **霞鹜新晰黑（LXGW Neo XiHei）** 字体中的字形进行渲染，该字体衍生于「IPAex 黑体」，遵循 **SIL Open Font License 1.1** 与 **IPA Font License 1.0** 协议，可免费商用、可随应用捆绑分发。
-
-- 开源仓库：https://github.com/lxgw/LxgwNeoXiHei
+应用图标为 Blancall 项目原创矢量图形，采用 MIT 许可证；不使用第三方字体字形或 Logo。
 
 ### FSRS 间隔重复算法
 

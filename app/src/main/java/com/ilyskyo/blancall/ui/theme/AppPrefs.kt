@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ilyskyo.blancall.algorithm.FsrsEngine
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
 import com.ilyskyo.blancall.ui.common.Motion
+import com.ilyskyo.blancall.util.ImportLimits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,11 +19,18 @@ import kotlinx.coroutines.flow.asStateFlow
  * 应用偏好设置（SharedPreferences 持久化）
  */
 object AppPrefs {
+    /** 大卡片手势指引的 coachKey（单一来源，页面与引导页共用）。 */
+    const val COACH_KNOWLEDGE_CARD_GESTURE = "knowledge_card_gesture"
+
     private lateinit var prefs: SharedPreferences
 
     private val _autoIndentEnabledFlow = MutableStateFlow(true)
     /** 段落首行自动缩进开关（导入时给未缩进段落补两格；关闭后不再新增缩进） */
     val autoIndentEnabledFlow: StateFlow<Boolean> = _autoIndentEnabledFlow.asStateFlow()
+
+    private val _importSizeLimitEnabledFlow = MutableStateFlow(true)
+    /** 导入大小限制开关（开启时按 50 MB 文件 / 5 万字正文截断；关闭后不设上限） */
+    val importSizeLimitEnabledFlow: StateFlow<Boolean> = _importSizeLimitEnabledFlow.asStateFlow()
 
     /** 主题色索引（0=靛蓝 … 5=石墨）：权威来源已迁到 [AppearanceStore]（要能被备份带走） */
     val accentColorFlow: StateFlow<Int> get() = AppearanceStore.accentColorFlow
@@ -132,6 +141,15 @@ object AppPrefs {
      */
     val handwritingInputEnabledFlow: StateFlow<Boolean> = _handwritingInputEnabledFlow.asStateFlow()
 
+    /**
+     * 作答输入框里的「手写/键盘」切换胶囊是否显示，默认显示。
+     *
+     * 关掉只是**隐藏入口**，不改 [handwritingInputEnabled]：最后一次使用的方式继续生效，
+     * 想换方式时到设置页「阅读与练习 → 练习」里改。
+     */
+    private val _handwritingModeSwitchFlow = MutableStateFlow(true)
+    val handwritingModeSwitchFlow: StateFlow<Boolean> = _handwritingModeSwitchFlow.asStateFlow()
+
     private val _articleTagFilterFlow = MutableStateFlow<Set<Long>>(emptySet())
     /** 文章列表标签筛选：选中的标签 id 集合（空且 includeUntagged=false 时 = 不筛选「全部」） */
     val articleTagFilterFlow: StateFlow<Set<Long>> = _articleTagFilterFlow.asStateFlow()
@@ -140,9 +158,17 @@ object AppPrefs {
     /** 文章列表标签筛选：是否同时包含「未分类」（无标签）文章 */
     val articleTagIncludeUntaggedFlow: StateFlow<Boolean> = _articleTagIncludeUntaggedFlow.asStateFlow()
 
-    private val _sentenceTagFilterFlow = MutableStateFlow<Set<Long>>(emptySet())
-    /** 句子卡片抽句范围标签筛选：选中的标签 id 集合（空 = 标签维度不限） */
-    val sentenceTagFilterFlow: StateFlow<Set<Long>> = _sentenceTagFilterFlow.asStateFlow()
+    /** 文章列表文章组筛选：0 = 全部，-1 = 未分组，>0 = 指定组 id */
+    private val _articleGroupFilterFlow = MutableStateFlow(0L)
+    val articleGroupFilterFlow: StateFlow<Long> = _articleGroupFilterFlow.asStateFlow()
+
+    private val _knowledgeCardTagFilterFlow = MutableStateFlow<Set<Long>>(emptySet())
+    /** 知识卡片抽句范围标签筛选：选中的标签 id 集合（空 = 标签维度不限） */
+    val knowledgeCardTagFilterFlow: StateFlow<Set<Long>> = _knowledgeCardTagFilterFlow.asStateFlow()
+
+    private val _knowledgeCardKindFlow = MutableStateFlow(KnowledgeCardKind.SENTENCE)
+    /** 知识卡片的“卡型”：问答卡片 / 句子卡片。 */
+    val knowledgeCardKindFlow: StateFlow<KnowledgeCardKind> = _knowledgeCardKindFlow.asStateFlow()
 
     /**
      * 「句子卡片」回忆面是否挖空遮挡：true（默认）= 先只给每分句首字，揭晓后才看整句。
@@ -180,6 +206,22 @@ object AppPrefs {
      */
     private val _coachSeenFlow = MutableStateFlow<Set<String>>(emptySet())
     val coachSeenFlow: StateFlow<Set<String>> = _coachSeenFlow.asStateFlow()
+    /** 知识卡片的“卡型”：问答卡片 / 句子卡片。 */
+    var knowledgeCardKind: KnowledgeCardKind
+        get() = if (::prefs.isInitialized) {
+            prefs.getString("knowledge_card_kind", null)
+                ?.let { runCatching { KnowledgeCardKind.valueOf(it) }.getOrNull() }
+                ?: _knowledgeCardKindFlow.value
+        } else {
+            _knowledgeCardKindFlow.value
+        }
+        set(value) {
+            if (::prefs.isInitialized) {
+                prefs.edit { putString("knowledge_card_kind", value.name) }
+                _knowledgeCardKindFlow.value = value
+            }
+        }
+
     private val _sentenceClozeEnabledFlow = MutableStateFlow(true)
     val sentenceClozeEnabledFlow: StateFlow<Boolean> = _sentenceClozeEnabledFlow.asStateFlow()
     /**
@@ -197,9 +239,9 @@ object AppPrefs {
     /** 点按飞出速率读数（0f 最慢 … 1f 最快） */
     val sentenceTapExitSpeedFlow: StateFlow<Float> = _sentenceTapExitSpeedFlow.asStateFlow()
 
-    private val _sentenceArticleFilterFlow = MutableStateFlow<Set<Long>>(emptySet())
+    private val _knowledgeCardArticleFilterFlow = MutableStateFlow<Set<Long>>(emptySet())
     /** 句子卡片抽句范围文章筛选：选中的文章 id 集合（空 = 文章维度不限；与标签维度组合见 resolveSentencePool） */
-    val sentenceArticleFilterFlow: StateFlow<Set<Long>> = _sentenceArticleFilterFlow.asStateFlow()
+    val knowledgeCardArticleFilterFlow: StateFlow<Set<Long>> = _knowledgeCardArticleFilterFlow.asStateFlow()
 
     private val _readingFontFlow = MutableStateFlow(17f)
     /** 阅读字号(px)，14~24 可调 */
@@ -260,6 +302,8 @@ object AppPrefs {
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         _autoIndentEnabledFlow.value = prefs.getBoolean("auto_indent_enabled", true)
+        _importSizeLimitEnabledFlow.value = prefs.getBoolean("import_size_limit_enabled", true)
+        ImportLimits.enabled = _importSizeLimitEnabledFlow.value
         _subtitleFlow.value = prefs.getString("subtitle", "Fill the blank, recall the knowledge.") ?: "Fill the blank, recall the knowledge."
         _navLiquidGlassFlow.value = prefs.getBoolean("nav_liquid_glass", true)
         _practiceBackWarningDisabledFlow.value = prefs.getBoolean("practice_back_warning_disabled", false)
@@ -276,6 +320,7 @@ object AppPrefs {
         _settingsCompactFlow.value = prefs.getBoolean("settings_layout_compact", true)
         _settingsLayoutHintSeenFlow.value = prefs.getBoolean("settings_layout_hint_seen", false)
         _handwritingInputEnabledFlow.value = prefs.getBoolean("handwriting_input_enabled", false)
+        _handwritingModeSwitchFlow.value = prefs.getBoolean("handwriting_mode_switch", true)
         _keepInkEnabledFlow.value = prefs.getBoolean("keep_ink_enabled", true)
         _handwritingSymbolBarFlow.value = prefs.getBoolean("handwriting_symbol_bar", true)
         _handwritingSymbolsCjkFlow.value = normalizeSymbols(
@@ -288,10 +333,21 @@ object AppPrefs {
         _articleTagFilterFlow.value = prefs.getStringSet("article_tag_filter", emptySet())
             ?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         _articleTagIncludeUntaggedFlow.value = prefs.getBoolean("article_tag_include_untagged", false)
-        _sentenceTagFilterFlow.value = prefs.getStringSet("sentence_tag_filter", emptySet())
-            ?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
-        _sentenceArticleFilterFlow.value = prefs.getStringSet("sentence_article_filter", emptySet())
-            ?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+        _articleGroupFilterFlow.value = prefs.getLong("article_group_filter", 0L)
+        // 抽卡范围筛选：优先读新键；旧键 sentence_* 仅做一次性读取迁移，不再写入。
+        val tagFilter = preferNewPref(
+            prefs.getStringSet("knowledge_card_tag_filter", null),
+            prefs.getStringSet("sentence_tag_filter", null),
+        )
+        _knowledgeCardTagFilterFlow.value = parseIdSet(tagFilter)
+        val articleFilter = preferNewPref(
+            prefs.getStringSet("knowledge_card_article_filter", null),
+            prefs.getStringSet("sentence_article_filter", null),
+        )
+        _knowledgeCardArticleFilterFlow.value = parseIdSet(articleFilter)
+        _knowledgeCardKindFlow.value = prefs.getString("knowledge_card_kind", null)
+            ?.let { runCatching { KnowledgeCardKind.valueOf(it) }.getOrNull() }
+            ?: KnowledgeCardKind.SENTENCE
         _sentenceClozeEnabledFlow.value = prefs.getBoolean("sentence_cloze_enabled", true)
         _sentenceClozeNewEnabledFlow.value = prefs.getBoolean("sentence_cloze_new_enabled", false)
         _sentenceTapExitEnabledFlow.value = prefs.getBoolean("sentence_tap_exit_enabled", false)
@@ -300,7 +356,10 @@ object AppPrefs {
         _hintLengthEnabledFlow.value = prefs.getBoolean("hint_length_enabled", true)
         _hintContentEnabledFlow.value = prefs.getBoolean("hint_content_enabled", true)
         _hintPunctuationEnabledFlow.value = prefs.getBoolean("hint_punctuation_enabled", true)
-        _coachSeenFlow.value = prefs.getStringSet("coach_seen", emptySet()) ?: emptySet()
+        // 使用指引看过记录：旧键 "sentence_card_gesture" 迁移为 "knowledge_card_gesture"，
+        // 避免升级后同一个指引又弹一次。
+        val seen = prefs.getStringSet("coach_seen", emptySet()) ?: emptySet()
+        _coachSeenFlow.value = seen.mapTo(HashSet(seen.size)) { migrateCoachSeenKey(it) }
         _readingFontFlow.value = prefs.getFloat("reading_font", 17f).coerceIn(14f, 36f)
         _readingLineHeightFlow.value = prefs.getFloat("reading_line_height", 2.0f).coerceIn(1.4f, 2.4f)
         _readingBgModeFlow.value = prefs.getInt("reading_bg_mode", 0)
@@ -320,6 +379,17 @@ object AppPrefs {
         _readingOcclusionColorFlow.value = prefs.getInt("reading_occlusion_color", 0).coerceIn(0, 5)
         _readingOcclusionCustomConfigIdFlow.value = prefs.getLong("reading_occlusion_custom_config_id", -1L)
     }
+
+    /** 导入大小限制开关：同步到 [ImportLimits]，供文件解析与各导入页读取 */
+    var importSizeLimitEnabled: Boolean
+        get() = if (::prefs.isInitialized) prefs.getBoolean("import_size_limit_enabled", true) else true
+        set(value) {
+            if (::prefs.isInitialized) {
+                prefs.edit { putBoolean("import_size_limit_enabled", value) }
+                _importSizeLimitEnabledFlow.value = value
+                ImportLimits.enabled = value
+            }
+        }
 
     /** 段落首行自动缩进开关 */
     var autoIndentEnabled: Boolean
@@ -644,6 +714,16 @@ object AppPrefs {
             }
         }
 
+    /** 「手写/键盘」切换胶囊是否显示（见 [handwritingModeSwitchFlow]），默认显示 */
+    var handwritingModeSwitch: Boolean
+        get() = if (::prefs.isInitialized) prefs.getBoolean("handwriting_mode_switch", true) else true
+        set(value) {
+            if (::prefs.isInitialized) {
+                prefs.edit { putBoolean("handwriting_mode_switch", value) }
+                _handwritingModeSwitchFlow.value = value
+            }
+        }
+
     /** 保留错题手写墨迹（错题回顾）：默认开启 */
     var keepInkEnabled: Boolean
         get() = if (::prefs.isInitialized) prefs.getBoolean("keep_ink_enabled", true) else true
@@ -720,18 +800,25 @@ object AppPrefs {
         _articleTagIncludeUntaggedFlow.value = includeUntagged
     }
 
-    /** 设置句子卡片抽句范围标签筛选（空集 = 标签维度不限） */
-    fun setSentenceTagFilter(selectedTagIds: Set<Long>) {
+    /** 设置文章列表文章组筛选（0 = 全部，-1 = 未分组，>0 = 组 id） */
+    fun setArticleGroupFilter(groupId: Long) {
         if (!::prefs.isInitialized) return
-        prefs.edit { putStringSet("sentence_tag_filter", selectedTagIds.map { it.toString() }.toSet()) }
-        _sentenceTagFilterFlow.value = selectedTagIds
+        prefs.edit { putLong("article_group_filter", groupId) }
+        _articleGroupFilterFlow.value = groupId
     }
 
-    /** 设置句子卡片抽句范围文章筛选（空集 = 文章维度不限） */
-    fun setSentenceArticleFilter(selectedArticleIds: Set<Long>) {
+    /** 设置知识卡片抽卡范围标签筛选（空集 = 标签维度不限） */
+    fun setKnowledgeCardTagFilter(selectedTagIds: Set<Long>) {
         if (!::prefs.isInitialized) return
-        prefs.edit { putStringSet("sentence_article_filter", selectedArticleIds.map { it.toString() }.toSet()) }
-        _sentenceArticleFilterFlow.value = selectedArticleIds
+        prefs.edit { putStringSet("knowledge_card_tag_filter", selectedTagIds.map { it.toString() }.toSet()) }
+        _knowledgeCardTagFilterFlow.value = selectedTagIds
+    }
+
+    /** 设置知识卡片抽卡范围文章筛选（空集 = 文章维度不限） */
+    fun setKnowledgeCardArticleFilter(selectedArticleIds: Set<Long>) {
+        if (!::prefs.isInitialized) return
+        prefs.edit { putStringSet("knowledge_card_article_filter", selectedArticleIds.map { it.toString() }.toSet()) }
+        _knowledgeCardArticleFilterFlow.value = selectedArticleIds
     }
     // ── 沉浸阅读模式设置 ──
 
@@ -982,3 +1069,17 @@ object AppPrefs {
         return seen.joinToString("")
     }
 }
+
+/** 旧版 coachKey：只用于读盘迁移，禁止再写入。 */
+internal const val LEGACY_COACH_SENTENCE_CARD_GESTURE = "sentence_card_gesture"
+
+/** 新键优先、旧键兜底：偏好键改名后的统一读取语义。 */
+internal fun <T> preferNewPref(newValue: T?, legacyValue: T?): T? = newValue ?: legacyValue
+
+/** SharedPreferences 的 id 集合（字符串）→ 数值集合；脏值直接丢弃。 */
+internal fun parseIdSet(raw: Set<String>?): Set<Long> =
+    raw?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+
+/** 旧 coachKey → 新 coachKey；其余原样（纯函数，供迁移单测）。 */
+internal fun migrateCoachSeenKey(key: String): String =
+    if (key == LEGACY_COACH_SENTENCE_CARD_GESTURE) AppPrefs.COACH_KNOWLEDGE_CARD_GESTURE else key

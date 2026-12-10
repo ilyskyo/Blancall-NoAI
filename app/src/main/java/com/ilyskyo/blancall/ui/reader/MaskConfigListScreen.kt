@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -64,12 +65,15 @@ import com.ilyskyo.blancall.ui.common.GlassMenuItem
 import com.ilyskyo.blancall.ui.common.rememberConfirmHaptic
 import com.ilyskyo.blancall.ui.common.PressTier
 import com.ilyskyo.blancall.ui.common.combinedPress
+import com.ilyskyo.blancall.ui.common.AppIcon
+import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 遮挡自定义配置列表页（阅读模式内浮层，按文章保存）。
@@ -153,7 +157,6 @@ fun MaskConfigListScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .navigationBarsPadding()
             // 拦截全部点击：空区域不穿透到底下的阅读界面
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
@@ -179,10 +182,8 @@ fun MaskConfigListScreen(
             ) {
                 BackButton(onClick = onBack)
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(com.ilyskyo.blancall.R.string.mask_config_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f)
                 )
                 Button(
@@ -261,7 +262,14 @@ fun MaskConfigListScreen(
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("🫥", fontSize = 20.sp)
+                                        // 原来是 emoji 🫥（U+1FAE5，Unicode 14）：minSdk 26 的
+                                        // Android 8–11 系统字体里没有这个字形，直接渲染成空方框，
+                                        // 而它是列表项唯一的视觉标识。
+                                        AppIcon(
+                                            kind = AppIconKind.VisibilityOff,
+                                            modifier = Modifier.size(20.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(

@@ -74,6 +74,9 @@ object MistakeNotebook {
     /** 展开全部记录为逐空 outcomes；旧记录只有错处。 */
     fun outcomes(records: List<PracticeRecord>): List<Outcome> = buildList {
         for (r in records) {
+            // 问答默写的 blankIndex 是卡片分句序号，无法映射回文章句子；
+            // 错题本的「重练」会把它们当成文章里的空。v1 直接跳过，等独立视图再做。
+            if (r.mode == com.ilyskyo.blancall.data.model.PracticeMode.QA.name) continue
             if (r.answeredBlanks.isNotEmpty()) {
                 for (a in r.answeredBlanks) {
                     add(

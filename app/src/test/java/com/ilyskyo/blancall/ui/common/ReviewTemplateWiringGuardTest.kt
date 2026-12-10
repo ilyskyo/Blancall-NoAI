@@ -31,7 +31,7 @@ class ReviewTemplateWiringGuardTest {
     private val screens = listOf(
         "ui/home/HomeScreen.kt",
         "ui/list/ListScreen.kt",
-        "ui/statistics/OverviewScreen.kt"
+        "ui/statistics/OverviewState.kt"
     )
 
     /** 模板映射只许存在这一处（`ReviewTemplate.fromId` 的定义） */

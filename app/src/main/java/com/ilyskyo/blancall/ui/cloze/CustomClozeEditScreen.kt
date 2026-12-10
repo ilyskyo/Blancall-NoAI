@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.cloze
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import android.widget.Toast
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import androidx.activity.compose.BackHandler
@@ -86,6 +88,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 自定义挖空模板编辑页（v2：自定义即预览）。
@@ -456,10 +459,8 @@ fun CustomClozeEditScreen(
                 Spacer(Modifier.width(12.dp))
                 // 标题 + 计数：计数放进权重列（宽度随空数变化），不会挤动右侧按钮组
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                    TopBarTitle(
+                        stringResource(com.ilyskyo.blancall.R.string.custom_cloze)
                     )
                     Text(
                         pluralStringResource(com.ilyskyo.blancall.R.plurals.cloze_blank_count, blankCount, blankCount),
@@ -488,8 +489,8 @@ fun CustomClozeEditScreen(
                             // 编辑已有配置：直存；pick 流程保存成功后直接开练
                             doSave { ok ->
                                 if (ok && pick) {
-                                    navController.navigate("practice/$articleId?configId=$savedId") {
-                                        popUpTo("custom_cloze_list/$articleId") { inclusive = true }
+                                    navController.navigate(AppRoutes.practice(articleId, configId = savedId)) {
+                                        popUpTo(AppRoutes.customClozeList(articleId)) { inclusive = true }
                                     }
                                 }
                             }
@@ -673,8 +674,8 @@ fun CustomClozeEditScreen(
                         if (ok) {
                             if (pick) {
                                 // 来自模式选择的「练一把」流程：保存即开始练习
-                                navController.navigate("practice/$articleId?configId=$savedId") {
-                                    popUpTo("custom_cloze_list/$articleId") { inclusive = true }
+                                navController.navigate(AppRoutes.practice(articleId, configId = savedId)) {
+                                    popUpTo(AppRoutes.customClozeList(articleId)) { inclusive = true }
                                 }
                             } else {
                                 navController.popBackStack()

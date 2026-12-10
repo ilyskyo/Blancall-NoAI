@@ -25,7 +25,7 @@ import kotlin.random.Random
 object SentenceSelector {
 
     /** 句子键前缀（命名空间分隔；FsrsStateStore 同文件共存依赖该前缀） */
-    const val SENTENCE_KEY_PREFIX = "s:"
+    const val SENTENCE_KEY_PREFIX = KnowledgeCardKey.PREFIX
 
     /** 一次抽中的候选句 */
     data class Pick(
@@ -64,7 +64,7 @@ object SentenceSelector {
                 append(HEX[b and 0x0F])
             }
         }
-        return "$SENTENCE_KEY_PREFIX$articleId:$hex"
+        return KnowledgeCardKey.sentence(articleId, hex)
     }
 
     /**
@@ -86,13 +86,8 @@ object SentenceSelector {
         }
     }
 
-    /** 从句子键解析所属文章 id（脏键返回 null） */
-    fun articleIdOf(key: String): Long? {
-        if (!key.startsWith(SENTENCE_KEY_PREFIX)) return null
-        val parts = key.split(':')
-        if (parts.size != 3 || parts[2].isBlank()) return null
-        return parts[1].toLongOrNull()
-    }
+    /** 从句子键解析所属文章 id（脏键返回 null；问答卡键 `s:-<id>:custom` 不属句子命名空间，同样返回 null） */
+    fun articleIdOf(key: String): Long? = KnowledgeCardKey.articleIdOf(key)
 
     /**
      * 编辑文章后应当清除的句子态键（孤儿）。

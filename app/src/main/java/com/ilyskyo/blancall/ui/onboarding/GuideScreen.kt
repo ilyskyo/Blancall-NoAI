@@ -1,7 +1,9 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.onboarding
+
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +51,7 @@ import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.navigation.navigateToTab
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 操作地图里的一行。
@@ -106,7 +109,7 @@ fun GuideScreen(
             action.tab -> navController.navigateToTab(action.route)
             action.needsArticle -> {
                 val id = firstArticleId
-                if (id == null) navController.navigate("import")
+                if (id == null) navController.navigate(AppRoutes.IMPORT)
                 else navController.navigate(action.route.replace("{id}", id.toString()))
             }
             else -> navController.navigate(action.route)
@@ -121,20 +124,20 @@ fun GuideScreen(
                     icon = AppIconKind.Add,
                     title = stringResource(R.string.guide_import),
                     desc = stringResource(R.string.guide_import_desc),
-                    route = "import",
+                    route = AppRoutes.IMPORT,
                 ),
                 GuideAction(
                     icon = AppIconKind.Edit,
                     title = stringResource(R.string.guide_first_practice),
                     desc = stringResource(R.string.guide_first_practice_desc),
-                    route = "reader/{id}",
+                    route = AppRoutes.GUIDE_READER_TEMPLATE,
                     needsArticle = true,
                 ),
                 GuideAction(
                     icon = AppIconKind.Insights,
                     title = stringResource(R.string.guide_data),
                     desc = stringResource(R.string.guide_data_desc),
-                    route = "overview",
+                    route = AppRoutes.OVERVIEW,
                     tab = true,
                 ),
             ),
@@ -146,7 +149,7 @@ fun GuideScreen(
                     icon = AppIconKind.Home,
                     title = stringResource(R.string.guide_home_card),
                     desc = stringResource(R.string.guide_home_card_desc),
-                    route = "home",
+                    route = AppRoutes.HOME,
                     tab = true,
                     coachKeys = listOf("home_long_press_card", "home_add_card_plus"),
                 ),
@@ -154,7 +157,7 @@ fun GuideScreen(
                     icon = AppIconKind.Articles,
                     title = stringResource(R.string.guide_list_select),
                     desc = stringResource(R.string.guide_list_select_desc),
-                    route = "list",
+                    route = AppRoutes.LIST,
                     tab = true,
                     coachKeys = listOf("list_long_press_multi"),
                 ),
@@ -162,7 +165,7 @@ fun GuideScreen(
                     icon = AppIconKind.SwapHoriz,
                     title = stringResource(R.string.guide_practice_gestures),
                     desc = stringResource(R.string.guide_practice_gestures_desc),
-                    route = "practice/{id}?guide=true",
+                    route = AppRoutes.GUIDE_PRACTICE_TEMPLATE,
                     needsArticle = true,
                     // 只清「左右拖标题」：页面里「提示菜单」那条是它的前置，
                     // 一起清掉会让后者不再自动出现（enabled 依赖前者已看过）
@@ -172,7 +175,7 @@ fun GuideScreen(
                     icon = AppIconKind.TrackChanges,
                     title = stringResource(R.string.guide_custom_cloze),
                     desc = stringResource(R.string.guide_custom_cloze_desc),
-                    route = "custom_cloze_list/{id}",
+                    route = AppRoutes.GUIDE_CUSTOM_CLOZE_TEMPLATE,
                     needsArticle = true,
                     coachKeys = listOf("cloze_long_press_menu", "cloze_edit_long_press"),
                 ),
@@ -180,16 +183,16 @@ fun GuideScreen(
                     icon = AppIconKind.ViewAgenda,
                     title = stringResource(R.string.guide_mask),
                     desc = stringResource(R.string.guide_mask_desc),
-                    route = "reader/{id}?read=true",
+                    route = AppRoutes.GUIDE_READER_MASK_TEMPLATE,
                     needsArticle = true,
                     coachKeys = listOf("mask_list_long_press", "mask_long_press_split"),
                 ),
                 GuideAction(
                     icon = AppIconKind.Celebrate,
-                    title = stringResource(R.string.guide_sentence_card),
-                    desc = stringResource(R.string.guide_sentence_card_desc),
-                    route = "sentence_cards",
-                    coachKeys = listOf("sentence_card_gesture"),
+                    title = stringResource(R.string.guide_knowledge_card),
+                    desc = stringResource(R.string.guide_knowledge_card_desc),
+                    route = AppRoutes.KNOWLEDGE_CARDS_BASE,
+                    coachKeys = listOf(com.ilyskyo.blancall.ui.theme.AppPrefs.COACH_KNOWLEDGE_CARD_GESTURE),
                 ),
             ),
         ),
@@ -215,10 +218,9 @@ fun GuideScreen(
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.guided_tour),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    modifier = Modifier.weight(1f)
                 )
             }
 

@@ -3,10 +3,12 @@
 
 package com.ilyskyo.blancall.ui.tag
 
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.StateSwap
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -75,6 +78,12 @@ fun TagPickerSheet(
     val context = LocalContext.current
     val store = remember { TagStore.getInstance(context.filesDir) }
     val data by store.data.collectAsState()
+    // 标签库异步读盘：首帧空表只是初值，不能显示「还没有标签」
+    val tagsReady = rememberDataReady(
+        load = { withContext(Dispatchers.IO) { store.snapshot() } },
+        hasStoredData = { store.data.value.tags.isNotEmpty() },
+        hasObservedData = { data.tags.isNotEmpty() },
+    )
     val scope = rememberCoroutineScope()
 
     // 增量语义：added = 应用到全部的目标集合；removed = 从全部移除的目标集合（未点击的标签不出现于两者）
@@ -147,10 +156,23 @@ fun TagPickerSheet(
             // 父 Column 没有 verticalArrangement，所以把 forEach 摊出来的 N 个 Row 收进一个
             // fillMaxWidth 的 Column 是逐像素等价的（AnimatedContent 每态只许一个根）。
             StateSwap(
-                targetState = if (tags.isEmpty()) 0 else 1,
+                targetState = when {
+                    !tagsReady -> 2
+                    tags.isEmpty() -> 0
+                    else -> 1
+                },
                 label = "tagPickerListState"
             ) { state ->
                 when (state) {
+                    // 读盘未完成：空表不是「还没有标签」
+                    2 -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        }
+                    }
                     0 -> {
                     Text(
                         stringResource(com.ilyskyo.blancall.R.string.no_tags_yet),

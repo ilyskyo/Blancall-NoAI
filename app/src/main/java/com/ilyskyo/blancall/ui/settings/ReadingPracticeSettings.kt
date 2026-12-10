@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.settings
@@ -53,18 +53,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ilyskyo.blancall.R
 import com.ilyskyo.blancall.algorithm.ReadingSpeed
+import com.ilyskyo.blancall.data.repository.InkStore
 import com.ilyskyo.blancall.data.repository.ReaderPrefs
 import com.ilyskyo.blancall.data.repository.ReaderPrefsStore
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.DeleteConfirmDialog
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
@@ -114,7 +117,6 @@ internal fun ReadingDefaultsCard() {
     val occlusionOn by AppPrefs.readingOcclusionEnabledFlow.collectAsState()
     val occlusionMode by AppPrefs.readingOcclusionModeFlow.collectAsState()
     val occlusionColor by AppPrefs.readingOcclusionColorFlow.collectAsState()
-    val pdfMode by AppPrefs.pdfViewModeFlow.collectAsState()
     val customMaskId by AppPrefs.readingOcclusionCustomConfigIdFlow.collectAsState()
 
     val context = LocalContext.current
@@ -124,7 +126,6 @@ internal fun ReadingDefaultsCard() {
     var showLayoutMenu by remember { mutableStateOf(false) }
     var showBgMenu by remember { mutableStateOf(false) }
     var showMaskMenu by remember { mutableStateOf(false) }
-    var showPdfMenu by remember { mutableStateOf(false) }
     var confirmApplyAll by remember { mutableStateOf(false) }
     var speedVersion by remember { mutableIntStateOf(0) }
 
@@ -151,9 +152,6 @@ internal fun ReadingDefaultsCard() {
     }
     val maskLabel = maskOptions.firstOrNull { it.first == occlusionMode }?.second
         ?: stringResource(R.string.mask_long)
-    val pdfLabel = stringResource(
-        if (pdfMode == "image") R.string.pdf_view_image_mode else R.string.pdf_view_text_mode
-    )
 
     val speedCpm = remember(speedVersion) {
         AppPrefs.getReadingSpeedCpm().takeIf { it > 0f } ?: ReadingSpeed.DefaultCpm
@@ -301,33 +299,6 @@ internal fun ReadingDefaultsCard() {
                         selected = occlusionColor,
                         onSelect = { AppPrefs.readingOcclusionColor = it },
                     )
-                }
-            }
-
-            SettingDivider()
-            Box {
-                ValueSettingRow(
-                    title = stringResource(R.string.settings_pdf_view),
-                    value = pdfLabel,
-                    onClick = { showPdfMenu = true },
-                )
-                GlassDropdownMenu(
-                    expanded = showPdfMenu,
-                    onDismissRequest = { showPdfMenu = false },
-                ) {
-                    listOf(
-                        "text" to stringResource(R.string.pdf_view_text_mode),
-                        "image" to stringResource(R.string.pdf_view_image_mode),
-                    ).forEach { (mode, label) ->
-                        MenuChoice(
-                            label = label,
-                            selected = pdfMode == mode,
-                            onClick = {
-                                showPdfMenu = false
-                                AppPrefs.setPdfViewMode(mode)
-                            },
-                        )
-                    }
                 }
             }
 
@@ -494,17 +465,16 @@ internal fun ReadingDefaultsCard() {
  * 练习块。
  *
  * 提示三项（字数 / 内容 / 标点）是全局偏好，此前只在练习页的 ⋮ 菜单里；
- * 遮挡回忆是句子卡的记忆方式，此前只在句子卡 ⋮ 菜单里；
- * 默认手写与「离开练习时提醒」此前只在作答现场出现一次 —— 三处都属于「别处才能改」。
+ * 默认手写与「离开练习时提醒」此前只在作答现场出现一次 —— 都属于「别处才能改」。
+ * 句子卡片的「遮挡回忆」不在这里，见 [KnowledgeCardSettingsCard]。
  */
 @Composable
 internal fun PracticeSettingsCard() {
     val hintLength by AppPrefs.hintLengthEnabledFlow.collectAsState()
     val hintContent by AppPrefs.hintContentEnabledFlow.collectAsState()
     val hintPunctuation by AppPrefs.hintPunctuationEnabledFlow.collectAsState()
-    val clozeOn by AppPrefs.sentenceClozeEnabledFlow.collectAsState()
-    val clozeNew by AppPrefs.sentenceClozeNewEnabledFlow.collectAsState()
     val penDefault by AppPrefs.handwritingInputEnabledFlow.collectAsState()
+    val modeSwitchVisible by AppPrefs.handwritingModeSwitchFlow.collectAsState()
     val backWarningDisabled by AppPrefs.practiceBackWarningDisabledFlow.collectAsState()
 
     GlassCard(
@@ -536,6 +506,53 @@ internal fun PracticeSettingsCard() {
 
             SettingDivider()
             SwitchSettingRow(
+                title = stringResource(R.string.settings_handwriting_default),
+                desc = stringResource(R.string.settings_handwriting_default_desc),
+                checked = penDefault,
+                onCheckedChange = { AppPrefs.handwritingInputEnabled = it },
+            )
+            // 只控制入口是否显示：关掉不重置上面那项，最后一次用的输入方式继续生效
+            SwitchSettingRow(
+                title = stringResource(R.string.settings_handwriting_mode_switch),
+                desc = stringResource(R.string.settings_handwriting_mode_switch_desc),
+                checked = modeSwitchVisible,
+                onCheckedChange = { AppPrefs.handwritingModeSwitch = it },
+            )
+
+            SettingDivider()
+            // 存的是「别再提醒我」，开关语义是「提醒我」，所以取反 —— 极性写在控件处，
+            // 存储字段不改名（改了会让老用户的既有选择失效）
+            SwitchSettingRow(
+                title = stringResource(R.string.settings_practice_back_warn),
+                desc = stringResource(R.string.settings_practice_back_warn_desc),
+                checked = !backWarningDisabled,
+                onCheckedChange = { AppPrefs.practiceBackWarningDisabled = !it },
+            )
+        }
+    }
+}
+
+/**
+ * 句子卡片块。
+ *
+ * 「遮挡回忆」与「首次见到的句子也遮挡」只作用于首页的句子卡片，
+ * 「点按翻页动画」也只影响评级换卡那一段 —— 三者同属句子卡片的记忆方式，
+ * 不再混在练习设置里（2026-12-02 用户指出）。
+ */
+@Composable
+internal fun KnowledgeCardSettingsCard() {
+    val clozeOn by AppPrefs.sentenceClozeEnabledFlow.collectAsState()
+    val clozeNew by AppPrefs.sentenceClozeNewEnabledFlow.collectAsState()
+    val tapExitEnabled by AppPrefs.sentenceTapExitEnabledFlow.collectAsState()
+    val tapExitSpeed by AppPrefs.sentenceTapExitSpeedFlow.collectAsState()
+
+    GlassCard(
+        backdrop = false,
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmoothRoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            SwitchSettingRow(
                 title = stringResource(R.string.sentence_cloze_toggle),
                 desc = stringResource(
                     if (clozeOn) R.string.sentence_cloze_on_desc
@@ -554,22 +571,304 @@ internal fun PracticeSettingsCard() {
             )
 
             SettingDivider()
+            // 只影响「点按评级按钮换卡」那一段飞出；手动上下滑是翻卡手势本体，不能关。
             SwitchSettingRow(
-                title = stringResource(R.string.settings_handwriting_default),
-                desc = stringResource(R.string.settings_handwriting_default_desc),
-                checked = penDefault,
-                onCheckedChange = { AppPrefs.handwritingInputEnabled = it },
+                title = stringResource(R.string.knowledge_card_anim_title),
+                desc = stringResource(R.string.knowledge_card_anim_desc),
+                checked = tapExitEnabled,
+                onCheckedChange = { AppPrefs.sentenceTapExitEnabled = it },
             )
+            AnimatedVisibility(
+                visible = tapExitEnabled,
+                enter = fadeIn(MotionFade.alpha(MotionFade.enter)) +
+                    expandVertically(Motion.contentSize()),
+                exit = fadeOut(MotionFade.alpha(MotionFade.exit)) +
+                    shrinkVertically(Motion.contentSize()),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.knowledge_card_anim_speed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.knowledge_card_anim_speed_value,
+                                (Motion.cardTapExitSeconds(tapExitSpeed) * 1000).roundToInt(),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Slider(
+                        value = tapExitSpeed,
+                        // 拖动只改内存（每帧落盘会在 AtomicFiles 的 fsync 上卡 UI），松手再落盘
+                        onValueChange = { AppPrefs.previewSentenceTapExitSpeed(it) },
+                        onValueChangeFinished = { AppPrefs.flushSentenceTapExitSpeed() },
+                        valueRange = 0f..1f,
+                        steps = 9,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    // 预览卡：同一份 Motion 谱子 + 同一段位移算式，拖动每跨一格就飞一次
+                    KnowledgeCardTapExitPreview(
+                        enabled = true,
+                        speed = tapExitSpeed,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
+                    )
+                    Text(
+                        stringResource(R.string.knowledge_card_anim_preview_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 手写输入本身的能力：符号栏与低相似度是否直接上屏。
+ *
+ * 与练习块里的「默认手写作答 / 显示手写键盘切换」分开：那两项是作答时的入口偏好，
+ * 这两项是手写识别本身的行为（2026-12-02 分类细化）。
+ */
+@Composable
+internal fun HandwritingSettingsCard() {
+    val symbolBar by AppPrefs.handwritingSymbolBarFlow.collectAsState()
+    val symbolsCjk by AppPrefs.handwritingSymbolsCjkFlow.collectAsState()
+    val symbolsLatin by AppPrefs.handwritingSymbolsLatinFlow.collectAsState()
+    val weakCommit by AppPrefs.handwritingAutoCommitWeakFlow.collectAsState()
+    var showSymbolSheet by remember { mutableStateOf(false) }
+
+    GlassCard(
+        backdrop = false,
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmoothRoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            // 开关与内容分两行，是因为它们是两个问题：「有没有这一排」和「这一排是哪几个」。
+            SwitchSettingRow(
+                title = stringResource(R.string.handwriting_symbol_bar),
+                desc = stringResource(R.string.handwriting_symbol_bar_desc),
+                checked = symbolBar,
+                onCheckedChange = { AppPrefs.handwritingSymbolBar = it },
+            )
+            SettingDivider()
+            // 符号栏内容：整行可点，进底部面板编辑（中文 / 英文两套分别编辑）。
+            Surface(
+                onClick = { showSymbolSheet = true },
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.handwriting_symbols),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            stringResource(R.string.handwriting_symbols_desc),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 16.dp),
+                        )
+                    }
+                    Text(
+                        stringResource(
+                            R.string.handwriting_symbols_count,
+                            symbolsCjk.length,
+                            symbolsLatin.length,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
 
             SettingDivider()
-            // 存的是「别再提醒我」，开关语义是「提醒我」，所以取反 —— 极性写在控件处，
-            // 存储字段不改名（改了会让老用户的既有选择失效）
+            // 默认关 = 不够确定就停在候选条等点选；打开后中文单字与连写都直接取 top-1。
             SwitchSettingRow(
-                title = stringResource(R.string.settings_practice_back_warn),
-                desc = stringResource(R.string.settings_practice_back_warn_desc),
-                checked = !backWarningDisabled,
-                onCheckedChange = { AppPrefs.practiceBackWarningDisabled = !it },
+                title = stringResource(R.string.handwriting_auto_commit_weak),
+                desc = stringResource(R.string.handwriting_auto_commit_weak_desc),
+                checked = weakCommit,
+                onCheckedChange = { AppPrefs.handwritingAutoCommitWeak = it },
             )
+        }
+    }
+    if (showSymbolSheet) {
+        HandwritingSymbolSheet(onDismiss = { showSymbolSheet = false })
+    }
+}
+
+/**
+ * 错题墨迹：学习统计里回看答错空的手写笔迹。
+ *
+ * 「保留」只拦新增，「清空」处理已经存下来的数据 —— 两行必须放在一起，
+ * 否则用户只会看到开关、找不到清理入口（2026-12-02 分类细化）。
+ */
+@Composable
+internal fun WrongInkSettingsCard() {
+    val keepInk by AppPrefs.keepInkEnabledFlow.collectAsState()
+    val inkContext = LocalContext.current
+    val inkResources = LocalResources.current
+    val inkScope = rememberCoroutineScope()
+    var confirmClearInk by remember { mutableStateOf(false) }
+
+    GlassCard(
+        backdrop = false,
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmoothRoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            SwitchSettingRow(
+                title = stringResource(R.string.keep_wrong_ink),
+                desc = stringResource(R.string.keep_wrong_ink_desc),
+                checked = keepInk,
+                onCheckedChange = { AppPrefs.keepInkEnabled = it },
+            )
+            SettingDivider()
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.clear_saved_ink),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { confirmClearInk = true }) {
+                    Text(stringResource(R.string.clear))
+                }
+            }
+        }
+    }
+    if (confirmClearInk) {
+        // 墨迹是用户手写的内容、删了重建不了，必须二次确认。
+        DeleteConfirmDialog(
+            title = stringResource(R.string.clear_ink_confirm_title),
+            message = stringResource(R.string.clear_ink_confirm_msg),
+            onConfirm = {
+                confirmClearInk = false
+                inkScope.launch {
+                    withContext(Dispatchers.IO) {
+                        InkStore.getInstance(
+                            inkContext.filesDir.resolve("ink").absolutePath
+                        ).clearAll()
+                    }
+                    Toast.makeText(
+                        inkContext,
+                        inkResources.getString(R.string.ink_cleared_toast),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onDismiss = { confirmClearInk = false },
+        )
+    }
+}
+
+/**
+ * 素材库：内置书库启停与 PDF 查看方式。
+ *
+ * PDF 预览只作用于素材库里的 PDF（[com.ilyskyo.blancall.ui.western.PdfPreviewScreenOptimized]），
+ * 与阅读模式的字号 / 行距无关；2026-12-02 用户指出它不该待在「阅读设置」里。
+ */
+@Composable
+internal fun MaterialLibrarySettingsCard() {
+    val enabledSet by AppPrefs.builtInLibraryKeysFlow.collectAsState()
+    val pdfMode by AppPrefs.pdfViewModeFlow.collectAsState()
+    var showPdfMenu by remember { mutableStateOf(false) }
+    val pdfLabel = stringResource(
+        if (pdfMode == "image") R.string.pdf_view_image_mode else R.string.pdf_view_text_mode
+    )
+
+    GlassCard(
+        backdrop = false,
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmoothRoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.built_in_library),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.western_thoughts),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassSwitch(
+                    checked = "western" in enabledSet,
+                    onCheckedChange = { AppPrefs.setLibraryEnabled("western", it) },
+                )
+            }
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.library_gaokao),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                GlassSwitch(
+                    checked = "gaokao" in enabledSet,
+                    onCheckedChange = { AppPrefs.setLibraryEnabled("gaokao", it) },
+                )
+            }
+            // 预留更多库：在此 Row 之后追加即可（如化学句子大全）
+
+            SettingDivider()
+            Box {
+                ValueSettingRow(
+                    title = stringResource(R.string.settings_pdf_view),
+                    value = pdfLabel,
+                    onClick = { showPdfMenu = true },
+                )
+                GlassDropdownMenu(
+                    expanded = showPdfMenu,
+                    onDismissRequest = { showPdfMenu = false },
+                ) {
+                    listOf(
+                        "text" to stringResource(R.string.pdf_view_text_mode),
+                        "image" to stringResource(R.string.pdf_view_image_mode),
+                    ).forEach { (mode, label) ->
+                        MenuChoice(
+                            label = label,
+                            selected = pdfMode == mode,
+                            onClick = {
+                                showPdfMenu = false
+                                AppPrefs.setPdfViewMode(mode)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

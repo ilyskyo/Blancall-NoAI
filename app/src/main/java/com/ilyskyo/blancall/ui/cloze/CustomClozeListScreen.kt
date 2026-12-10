@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.cloze
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import com.ilyskyo.blancall.ui.common.CoachMark
 import com.ilyskyo.blancall.ui.common.CoachShape
 import com.ilyskyo.blancall.ui.common.coachAnchor
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -65,6 +68,7 @@ import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 自定义挖空配置列表页（按文章）。
@@ -87,6 +91,8 @@ fun CustomClozeListScreen(
     var configs by remember { mutableStateOf<List<CustomClozeStore.CustomConfig>>(emptyList()) }
     var articleTitle by remember { mutableStateOf("") }
     var loadFailed by remember { mutableStateOf(false) }
+    // 首帧 configs 必为空，但数据是异步从磁盘读的：loading 期间不渲染空态
+    var loading by remember { mutableStateOf(true) }
 
     // 菜单/对话框状态
     var menuForId by remember { mutableStateOf<Long?>(null) }
@@ -117,6 +123,7 @@ fun CustomClozeListScreen(
             articleTitle = art.title
         }
         configs = withContext(Dispatchers.IO) { store.getConfigs(articleId) }
+        loading = false
     }
 
     Box(
@@ -147,19 +154,17 @@ fun CustomClozeListScreen(
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f)
                 )
                 Button(
                     onClick = {
                         if (pick) {
                             // 练一把流程：新建后进编辑页（带 pick，保存即开练）
-                            navController.navigate("custom_cloze_edit/$articleId?pick=true")
+                            navController.navigate(AppRoutes.customClozeEdit(articleId, pick = true))
                         } else {
-                            navController.navigate("custom_cloze_edit/$articleId")
+                            navController.navigate(AppRoutes.customClozeEdit(articleId))
                         }
                     },
                     shape = SmoothRoundedCornerShape(10.dp)
@@ -181,6 +186,7 @@ fun CustomClozeListScreen(
             // Spacer+Text 收进一个 Column 是逐像素等价的（AnimatedContent 每态只许一个根）。
             StateSwap(
                 targetState = when {
+                    loading -> 3
                     loadFailed -> 0
                     configs.isEmpty() -> 1
                     else -> 2
@@ -188,6 +194,12 @@ fun CustomClozeListScreen(
                 label = "clozeListState"
             ) { state ->
                 when (state) {
+                    3 -> Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                    }
                     0 -> {
                         Text(stringResource(com.ilyskyo.blancall.R.string.article_missing_deleted),
                             color = MaterialTheme.colorScheme.error)
@@ -205,8 +217,7 @@ fun CustomClozeListScreen(
                                 .combinedPress(
                                     tier = PressTier.Card,
                                     onClick = {
-                                        val route = if (pick) "custom_cloze_edit/$articleId?pick=true"
-                                        else "custom_cloze_edit/$articleId"
+                                        val route = AppRoutes.customClozeEdit(articleId, pick = pick)
                                         navController.navigate(route)
                                     }
                                 )
@@ -233,9 +244,9 @@ fun CustomClozeListScreen(
                                                 onClick = {
                                                     if (pick) {
                                                         // 练一把流程：点配置直接开始练习
-                                                        navController.navigate("practice/$articleId?configId=${cfg.id}")
+                                                        navController.navigate(AppRoutes.practice(articleId, configId = cfg.id))
                                                     } else {
-                                                        navController.navigate("custom_cloze_edit/$articleId?configId=${cfg.id}")
+                                                        navController.navigate(AppRoutes.customClozeEdit(articleId, configId = cfg.id))
                                                     }
                                                 },
                                                 onLongClick = { confirmHaptic(); menuForId = cfg.id }
@@ -279,7 +290,7 @@ fun CustomClozeListScreen(
                                         GlassMenuItem(
                                             onClick = {
                                                 menuForId = null
-                                                navController.navigate("practice/$articleId?configId=${cfg.id}")
+                                                navController.navigate(AppRoutes.practice(articleId, configId = cfg.id))
                                             },
                                             label = {
                                                 Text(stringResource(com.ilyskyo.blancall.R.string.reader_start_practice),

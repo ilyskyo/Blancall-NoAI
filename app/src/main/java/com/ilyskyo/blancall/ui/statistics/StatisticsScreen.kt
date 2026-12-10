@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.statistics
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import androidx.compose.animation.core.Animatable
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import androidx.compose.animation.core.animateFloatAsState
@@ -60,6 +62,7 @@ import com.ilyskyo.blancall.ui.common.DailyTrendChart
 import com.ilyskyo.blancall.ui.common.GaugeProgress
 import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.MistakeBar
 import com.ilyskyo.blancall.ui.common.StatItem
 import com.ilyskyo.blancall.ui.common.pressClick
@@ -70,12 +73,19 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 @Composable
 fun StatisticsScreen(navController: NavController, articleId: Long) {
     val context = LocalContext.current
     val recordRepo = remember { RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath) }
     val allRecords by recordRepo.records.collectAsState()
+    // 记录库异步读盘：首帧空表只是初值，不能显示「暂无练习记录」或 0 次统计
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     var articleTitle by remember(articleId) { mutableStateOf<String?>(null) }
 
@@ -211,7 +221,8 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
         SimpleDateFormat(pattern, Locale.getDefault())
     }
 
-    Box(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+    // 只让状态栏：页面内容（滚动列表）直接铺到屏幕最下缘，不再让位系统导航条
+    Box(modifier = Modifier.fillMaxSize().statusBarsPadding().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
         // 毛玻璃氛围背景（背景色之上、内容之下）
         AmbientBackground()
         // 固定顶部栏（不随记录滚动）：返回 + 标题
@@ -229,12 +240,9 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    TopBarTitle(
                         text = articleTitle ?: stringResource(com.ilyskyo.blancall.R.string.statistics_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     if (articleTitle != null) {
                         Text(
@@ -246,7 +254,7 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                 }
                 if (articleTitle != null) {
                     GlassButton(
-                        onClick = { navController.navigate("reader/$articleId") },
+                        onClick = { navController.navigate(AppRoutes.reader(articleId)) },
                         modifier = Modifier.heightIn(min = 40.dp),
                     ) {
                         Text(
@@ -258,7 +266,7 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                     Spacer(Modifier.width(8.dp))
                 }
                 GlassButton(
-                    onClick = { navController.navigate("mistakes?articleId=$articleId") },
+                    onClick = { navController.navigate(AppRoutes.mistakes(articleId = articleId)) },
                     modifier = Modifier.heightIn(min = 40.dp)
                 ) {
                     Text(
@@ -273,10 +281,11 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                    // 底部不再内缩：列表视口直达屏幕底边（滚到边被裁更自然）
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                // 底部留白：悬浮导航栏覆盖屏幕底部约 100dp，避免最后内容被遮挡
-                contentPadding = PaddingValues(bottom = 120.dp)
+                // 导航栏已改为滚动自动收起，底部只保留呼吸留白
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
         // ═══════ 统计总览卡片（仪表盘 + 连续天数 + 趋势） ═══════
         item(key = "stats_overview") {
@@ -447,7 +456,11 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                         changedIndexes = changedWeakSentences,
                         onDrill = { row ->
                             navController.navigate(
-                                "practice/$articleId?mode=SENTENCE&focusSentence=${row.sentenceIndex}"
+                                AppRoutes.practice(
+                                    articleId,
+                                    mode = "SENTENCE",
+                                    focusSentence = row.sentenceIndex,
+                                )
                             )
                         }
                     )
@@ -509,7 +522,17 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
         }
 
         // ═══════ 记录列表 ═══════
-        if (records.isEmpty()) {
+        if (!recordsReady) {
+            // 读盘未完成：空表只是初值，不能显示「暂无练习记录」
+            item(key = "stats_history_loading") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                }
+            }
+        } else if (records.isEmpty()) {
             item(key = "stats_history_empty") {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -553,12 +576,22 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                                 // 拿不到具体错句（旧记录 sentenceIndex = -1）时才退回薄弱集训
                                 if (sentenceIndex >= 0) {
                                     navController.navigate(
-                                        "practice/$articleId?mode=${record.mode}&focusSentence=$sentenceIndex"
+                                        AppRoutes.practice(
+                                            articleId,
+                                            mode = record.mode,
+                                            focusSentence = sentenceIndex,
+                                        )
                                     )
                                 } else {
                                     // 按该记录的实际练习模式进入薄弱集训：
                                     // 反向默写 → REVERSE、句子挖空 → SENTENCE、字词挖空 → WORD
-                                    navController.navigate("practice/$articleId?mode=${record.mode}&sectionMode=WEAKNESS")
+                                    navController.navigate(
+                                        AppRoutes.practice(
+                                            articleId,
+                                            mode = record.mode,
+                                            sectionMode = "WEAKNESS",
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -784,6 +817,7 @@ private fun RecordCard(
         "SENTENCE" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence)
         "WORD" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word)
         "REVERSE" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse)
+        "QA" -> stringResource(com.ilyskyo.blancall.R.string.qa_dictation)
         else -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word)
     }
 

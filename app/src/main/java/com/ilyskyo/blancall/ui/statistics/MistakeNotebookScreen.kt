@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.statistics
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -51,19 +54,21 @@ import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.CustomClozeStore
 import com.ilyskyo.blancall.data.repository.InkStore
 import com.ilyskyo.blancall.data.repository.OneShotCloze
-import com.ilyskyo.blancall.data.repository.ReviewSource
 import com.ilyskyo.blancall.data.repository.RecordRepository
+import com.ilyskyo.blancall.data.repository.ReviewSource
 import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
 import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.pressClick
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.handwriting.InkThumbnail
 import com.ilyskyo.blancall.ui.common.rememberAutoHideNavBarOnScroll
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 错题本：按「同一句 + 同一个字」聚合的错处清单。
@@ -83,6 +88,12 @@ fun MistakeNotebookScreen(
     val recordRepo = remember { RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath) }
     val articles by articleRepo.allArticles.collectAsState(initial = emptyList())
     val records by recordRepo.records.collectAsState()
+    // 记录库异步读盘：首帧空表只是初值，不能显示「暂无错题」
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { records.isNotEmpty() },
+    )
     var onlyUnresolved by remember { mutableStateOf(true) }
     var errorFilter by rememberSaveable {
         mutableStateOf(initialErrorType.takeIf { it.isNotBlank() })
@@ -103,7 +114,7 @@ fun MistakeNotebookScreen(
     val grouped = remember(entries) { entries.groupBy { it.articleId } }
     val navBarConn = rememberAutoHideNavBarOnScroll()
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
         AmbientBackground()
         Column(
             modifier = Modifier
@@ -125,16 +136,17 @@ fun MistakeNotebookScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    TopBarTitle(
                         text = stringResource(R.string.mistake_notebook_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Text(
-                        text = stringResource(R.string.notebook_entry_count, entries.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (recordsReady) {
+                        Text(
+                            text = stringResource(R.string.notebook_entry_count, entries.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -158,7 +170,11 @@ fun MistakeNotebookScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            if (entries.isEmpty()) {
+            if (!recordsReady) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            } else if (entries.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -186,7 +202,7 @@ fun MistakeNotebookScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().nestedScroll(navBarConn),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)
                 ) {
                     grouped.forEach { (articleId, articleEntries) ->
                         val article = articleById[articleId]
@@ -431,6 +447,6 @@ private fun startBatch(
             Toast.LENGTH_LONG
         ).show()
     }
-    navController.navigate("practice/${article.id}?mode=SENTENCE&oneShot=$token")
+    navController.navigate(AppRoutes.practice(article.id, mode = "SENTENCE", oneShot = token))
 }
 

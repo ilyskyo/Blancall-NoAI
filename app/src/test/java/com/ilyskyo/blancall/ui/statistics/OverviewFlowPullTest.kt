@@ -47,9 +47,7 @@ class OverviewFlowPullTest {
         // 回归：「圆圈已画满，松手却差 1–2dp」—— 手指抬起时的轻微回带让瞬时值掉到阈值下。
         val threshold = 88f
         val slack = 12f
-        // 先满格
         assertTrue(pullReleaseLatched(false, 88f, threshold, slack))
-        // 回带到 84 / 80 / 77（仍在容差内）→ 闩锁保持
         assertTrue(pullReleaseLatched(true, 84f, threshold, slack))
         assertTrue(pullReleaseLatched(true, 80f, threshold, slack))
         assertTrue(pullReleaseLatched(true, 77f, threshold, slack))
@@ -69,7 +67,6 @@ class OverviewFlowPullTest {
         val slack = 12f
         assertFalse(pullReleaseLatched(false, 87.9f, threshold, slack))
         assertFalse(pullReleaseLatched(false, 76f, threshold, slack))
-        // 只有真的越过阈值才闩上
         assertTrue(pullReleaseLatched(false, 88f, threshold, slack))
     }
 

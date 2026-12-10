@@ -45,9 +45,11 @@ import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
+import com.ilyskyo.blancall.util.ImportLimits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 系统分享 → 确认页。
@@ -81,9 +83,11 @@ fun ShareImportScreen(
     val sentenceCount = remember(content) {
         if (content.isBlank()) 0 else SentenceSplitter.split(content).size
     }
-    val tooLong = content.length > MAX_CHARS
+    // 上限由设置里的「导入大小限制」决定；关闭时 maxShareChars = Int.MAX_VALUE，不截断
+    val maxChars = ImportLimits.maxShareChars
+    val tooLong = content.length > maxChars
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
         AmbientBackground()
         Column(
             modifier = Modifier
@@ -96,10 +100,9 @@ fun ShareImportScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.share_import_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    modifier = Modifier.weight(1f)
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -142,7 +145,7 @@ fun ShareImportScreen(
                         )
                         if (tooLong) {
                             Text(
-                                stringResource(R.string.share_import_too_long, MAX_CHARS),
+                                stringResource(R.string.share_import_too_long, maxChars),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 maxLines = 2,
@@ -161,8 +164,8 @@ fun ShareImportScreen(
                     GlassButton(
                         onClick = {
                             if (content.isBlank() || saving) return@GlassButton
-                            val overflow = (content.length - MAX_CHARS).coerceAtLeast(0)
-                            val finalContent = if (overflow > 0) content.take(MAX_CHARS) else content
+                            val overflow = (content.length - maxChars).coerceAtLeast(0)
+                            val finalContent = if (overflow > 0) content.take(maxChars) else content
                             val finalTitle = title.trim().ifBlank {
                                 context.getString(R.string.share_import_untitled)
                             }
@@ -212,8 +215,6 @@ fun ShareImportScreen(
         }
     }
 }
-
-private const val MAX_CHARS = 200_000
 
 private fun defaultTitle(text: String): String {
     val firstLine = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()

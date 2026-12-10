@@ -16,6 +16,7 @@ enum class ReviewSource(val wire: String) {
     DICTATION("dictation"),
     CROSS_DICTATION("cross_dictation"),
     SENTENCE_CARD("sentence_card"),
+    QA_DICTATION("qa_dictation"),
     CUSTOM_CLOZE("custom_cloze"),
     MISTAKE_DRILL("mistake_drill"),
     MASK_TO_CLOZE("mask_to_cloze"),

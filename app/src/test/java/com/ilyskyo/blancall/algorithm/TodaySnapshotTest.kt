@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.algorithm
@@ -93,9 +93,9 @@ class TodaySnapshotTest {
         assertTrue(snap.resumables.isEmpty())
         assertNull(snap.weakest)
         assertEquals(0, snap.mistakeCount)
-        assertEquals(1, snap.sentenceTotalDue)
+        assertEquals(1, snap.knowledgeCardTotalDue)
         assertEquals(0, snap.input.dueArticles.size)
-        assertEquals(1, snap.input.dueSentenceCount)
+        assertEquals(1, snap.input.dueKnowledgeCardCount)
     }
 
     @Test
@@ -137,13 +137,51 @@ class TodaySnapshotTest {
                 "s:3:paused" to state(now - day),
             ),
             pauses = mapOf(3L to StudyFlow.Pause(now - day, 0L)),
-            todaySentenceKey = todayKey,
+            todayKnowledgeCardKey = todayKey,
         )
         val snap = snapshot(source)
 
-        assertEquals(2, snap.sentenceTotalDue)
-        assertEquals(1, snap.sentenceOtherDue)
-        assertEquals(1, snap.input.dueSentenceCount)
+        assertEquals(2, snap.knowledgeCardTotalDue)
+        assertEquals(1, snap.knowledgeCardOtherDue)
+        assertEquals(1, snap.input.dueKnowledgeCardCount)
+    }
+
+    @Test
+    fun `问答卡片到期按配置映射归属文章并计入知识卡片数`() {
+        val qaKey = "s:-1000000000001:custom"
+        val pausedQaKey = "s:-1000000000002:custom"
+        val source = StudyCoach.Source(
+            articles = listOf(article(2), article(3)),
+            sentenceStates = mapOf(
+                qaKey to state(now - 3_600_000L),
+                pausedQaKey to state(now - day),
+            ),
+            pauses = mapOf(3L to StudyFlow.Pause(now - day, 0L)),
+            cardArticleIds = mapOf(qaKey to 2L, pausedQaKey to 3L),
+        )
+        val snap = snapshot(source)
+
+        assertEquals("问答卡键无法从键里解析文章，必须靠 cardArticleIds 计入", 1, snap.knowledgeCardTotalDue)
+        assertEquals(1, snap.input.dueKnowledgeCardCount)
+    }
+
+    @Test
+    fun `有当前配置的文章只统计配置里的卡`() {
+        val legacyKey = "s:2:legacy"
+        val configKey = "s:-1000000000003:custom"
+        val source = StudyCoach.Source(
+            articles = listOf(article(2)),
+            sentenceStates = mapOf(
+                legacyKey to state(now - 3_600_000L),
+                configKey to state(now - 3_600_000L),
+            ),
+            cardArticleIds = mapOf(configKey to 2L),
+            configuredArticleIds = setOf(2L),
+        )
+        val snap = snapshot(source)
+
+        assertEquals("旧句子态已不在牌组里，不能继续计入到期", 1, snap.knowledgeCardTotalDue)
+        assertEquals(1, snap.input.dueKnowledgeCardCount)
     }
 
     @Test

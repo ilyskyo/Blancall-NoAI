@@ -3,6 +3,9 @@
 
 package com.ilyskyo.blancall.ui.list
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.CoachMark
 import com.ilyskyo.blancall.ui.common.CoachShape
 import com.ilyskyo.blancall.ui.common.coachAnchor
@@ -24,6 +27,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -117,6 +122,12 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     // 多注册一份会改变手势/返回的响应顺序，转场中途还可能抢在 NavHost 前面直接 finish。
     val articleViewModel: ArticleViewModel = viewModel()
     val articles by articleViewModel.articles.collectAsState()
+    // 文章库异步读盘：stateIn 首帧恒为空列表，不能据此渲染「暂无文章」
+    val articlesReady = rememberDataReady(
+        load = { articleViewModel.awaitLoaded() },
+        hasStoredData = { articleViewModel.loadedArticlesSnapshot().isNotEmpty() },
+        hasObservedData = { articles.isNotEmpty() },
+    )
     // 文章列表按"新添加在前"排列：创建时间倒序，同时间按 id 倒序（id 单调递增，兜底旧数据无 createdAt）
     val sortedArticles = remember(articles) {
         articles.sortedWith(
@@ -191,6 +202,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     // 跨文复习多选模式（F7）
     var crossSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    var showGroupPicker by remember { mutableStateOf(false) }
 
     // 长按进多选 = 「长按操作」：自动收起悬浮底部导航栏 —— 多选操作栏（删除/打标签/跨文复习）
     // 紧贴屏幕底部，导航栏还在时按钮会落进它的覆盖区、点不到（真机反馈）。
@@ -210,6 +222,24 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     var exportPreselectIds by remember { mutableStateOf(setOf<Long>()) }
     val scope = rememberCoroutineScope()
 
+    // ── 文章组：筛选 / 分组列表入口 ──
+    val groupStore = remember { com.ilyskyo.blancall.data.repository.ArticleGroupStore.getInstance(context.filesDir) }
+    val groupData by groupStore.data.collectAsState()
+    // 文章组异步读盘：组筛选依赖 links，未就绪时不能把「筛选后为空」当成真实结果
+    var groupReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { groupStore.snapshot() }
+        groupReady = true
+    }
+    val selectedGroupId by AppPrefs.articleGroupFilterFlow.collectAsState()
+    val groupFilteredArticles = remember(sortedArticles, groupData, selectedGroupId) {
+        when (selectedGroupId) {
+            0L -> sortedArticles
+            -1L -> sortedArticles.filter { it.id !in groupData.links }
+            else -> sortedArticles.filter { groupData.links[it.id] == selectedGroupId }
+        }
+    }
+
     // ── 文章标签：筛选 / 卡片徽标 / 批量打标签 ──
     val tagStore = remember { TagStore.getInstance(context.filesDir) }
     val tagData by tagStore.data.collectAsState()
@@ -225,8 +255,8 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
         TagOps.tagsByArticle(tagData).mapValues { (_, list) -> list.toChipUis() }
     }
     // 标签筛选结果（并集 +「未分类」；无筛选条件时原样返回）
-    val filteredArticles = remember(sortedArticles, tagData, validTagFilter, includeUntagged) {
-        TagOps.filterArticles(sortedArticles, tagData, validTagFilter, includeUntagged)
+    val filteredArticles = remember(groupFilteredArticles, tagData, validTagFilter, includeUntagged) {
+        TagOps.filterArticles(groupFilteredArticles, tagData, validTagFilter, includeUntagged)
     }
     // 批量打标签面板的目标文章（非空即显示面板）
     var tagPickTargets by remember { mutableStateOf<List<Article>>(emptyList()) }
@@ -241,6 +271,18 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     fun applyTagFilter(nextSelected: Set<Long>, nextUntagged: Boolean) {
         AppPrefs.setArticleTagFilter(nextSelected, nextUntagged)
         if (crossSelectMode) exitCrossSelect()
+    }
+
+    fun applyGroupFilter(groupId: Long) {
+        AppPrefs.setArticleGroupFilter(groupId)
+        if (crossSelectMode) exitCrossSelect()
+    }
+
+    // 组被删除后清除失效筛选，避免列表一直空着
+    LaunchedEffect(groupData.groups, selectedGroupId) {
+        if (selectedGroupId > 0L && groupData.groups.none { it.id == selectedGroupId }) {
+            AppPrefs.setArticleGroupFilter(0L)
+        }
     }
 
     // 多选返回手势的跟手进度。用 Animatable 而不是丢弃进度：
@@ -267,10 +309,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            // 系统导航条（手势条/三键）让位：多选操作栏紧贴屏幕底部，
-            // 不能落进系统栏区域（导航栏自动收起后，此处就是真正的屏幕底）
-            .navigationBarsPadding(),
+            .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         // 氛围光斑背景（与首页统一玻璃语言）
@@ -281,7 +320,9 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                 // 卡片网格本就可以多列铺开。窄屏仍由 max 上限自然约束（<600dp 时等于铺满）。
                 .widthIn(max = if (LocalIsLargeScreen) GridMaxWidth else 600.dp)
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
+                // 不再给系统导航条留底距：列表视口直接铺到屏幕最下缘（用户要求，
+                // 滚到屏幕边被裁反而更自然）。安全区只加在底部固定的多选操作栏上。
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp)
         ) {
         CoachMark(
             coachKey = "list_long_press_multi",
@@ -307,16 +348,22 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                     label = stringResource(com.ilyskyo.blancall.R.string.search),
                     priority = 0,
                     icon = AppIconKind.SearchHint,
-                ) { navController.navigate("search") },
+                ) { navController.navigate(AppRoutes.SEARCH) },
                 ListHeaderAction(
                     key = "import",
                     label = stringResource(com.ilyskyo.blancall.R.string.import_action),
                     priority = 1,
-                ) { navController.navigate("import") },
+                ) { navController.navigate(AppRoutes.IMPORT) },
+                ListHeaderAction(
+                    key = "groups",
+                    label = stringResource(com.ilyskyo.blancall.R.string.document_groups_title),
+                    priority = 2,
+                    icon = AppIconKind.ArticleGroup,
+                ) { navController.navigate(AppRoutes.ARTICLE_GROUPS) },
                 ListHeaderAction(
                     key = "export",
                     label = stringResource(com.ilyskyo.blancall.R.string.export_action),
-                    priority = 2,
+                    priority = 3,
                 ) {
                     if (articles.isEmpty()) {
                         Toast.makeText(context, noArticlesToExportMsg, Toast.LENGTH_SHORT).show()
@@ -340,6 +387,14 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                     selectedIds = if (selectedIds.size == filteredArticles.size) emptySet()
                     else filteredArticles.map { it.id }.toSet()
                 },
+                ListHeaderAction(
+                    key = "move_group",
+                    label = stringResource(com.ilyskyo.blancall.R.string.document_group_move_title),
+                    priority = 1,
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    showGroupPicker = true
+                },
                 // 导出：多选态直接把选中的文章带进导出对话框（选多篇 = 组卷）
                 ListHeaderAction(
                     key = "export_selected",
@@ -357,8 +412,8 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // ── 标签筛选行（有标签时出现）：全部 / 各标签 / 未分类；多选 = 并集 ──
-        if (tagData.tags.isNotEmpty()) {
+        // ── 文章组 + 标签同排筛选：文章组单选，标签多选并集；「全部」同时清空两者 ──
+        if (groupData.groups.isNotEmpty() || tagData.tags.isNotEmpty()) {
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -367,34 +422,95 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
             ) {
                 item {
                     FilterChip(
-                        selected = validTagFilter.isEmpty() && !includeUntagged,
-                        onClick = { applyTagFilter(emptySet(), false) },
+                        selected = selectedGroupId == 0L &&
+                            validTagFilter.isEmpty() &&
+                            !includeUntagged,
+                        onClick = {
+                            applyGroupFilter(0L)
+                            applyTagFilter(emptySet(), false)
+                        },
                         label = { Text(stringResource(com.ilyskyo.blancall.R.string.filter_all)) },
                     )
                 }
-                items(tagData.tags, key = { "tag_${it.id}" }) { tag ->
-                    FilterChip(
-                        selected = tag.id in validTagFilter,
-                        modifier = animateListItem(),
-                        onClick = {
-                            val next = validTagFilter.toMutableSet()
-                            if (!next.add(tag.id)) next.remove(tag.id)
-                            applyTagFilter(next, includeUntagged)
-                        },
-                        label = { Text(tag.name) },
-                        leadingIcon = { TagDot(tag = TagChipUi(tag.name, tag.color), size = 8.dp) },
-                    )
+                if (groupData.groups.isNotEmpty()) {
+                    items(groupData.groups, key = { "group_${it.id}" }) { group ->
+                        FilterChip(
+                            selected = selectedGroupId == group.id,
+                            onClick = { applyGroupFilter(group.id) },
+                            // 组名来自 PDF 文件名，可能很长：限制单行宽度，避免一枚 chip 占满整行
+                            label = {
+                                Text(
+                                    group.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 180.dp),
+                                )
+                            },
+                            leadingIcon = {
+                                TagDot(
+                                    tag = TagChipUi(group.name, group.color),
+                                    size = 8.dp,
+                                )
+                            },
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedGroupId == -1L,
+                            onClick = { applyGroupFilter(-1L) },
+                            label = {
+                                Text(stringResource(com.ilyskyo.blancall.R.string.document_group_filter_ungrouped))
+                            },
+                        )
+                    }
                 }
-                item {
-                    FilterChip(
-                        selected = includeUntagged,
-                        onClick = { applyTagFilter(validTagFilter, !includeUntagged) },
-                        label = { Text(stringResource(com.ilyskyo.blancall.R.string.uncategorized)) },
-                    )
+                if (groupData.groups.isNotEmpty() && tagData.tags.isNotEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .width(1.dp)
+                                .height(24.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                    }
+                }
+                if (tagData.tags.isNotEmpty()) {
+                    items(tagData.tags, key = { "tag_${it.id}" }) { tag ->
+                        FilterChip(
+                            selected = tag.id in validTagFilter,
+                            modifier = animateListItem(),
+                            onClick = {
+                                val next = validTagFilter.toMutableSet()
+                                if (!next.add(tag.id)) next.remove(tag.id)
+                                applyTagFilter(next, includeUntagged)
+                            },
+                            label = { Text(tag.name) },
+                            leadingIcon = { TagDot(tag = TagChipUi(tag.name, tag.color), size = 8.dp) },
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = includeUntagged,
+                            onClick = { applyTagFilter(validTagFilter, !includeUntagged) },
+                            label = { Text(stringResource(com.ilyskyo.blancall.R.string.uncategorized)) },
+                        )
+                    }
                 }
             }
         }
 
+        // 数据未就绪：空列表只是 StateFlow 初值，此时不能渲染任何空态
+        if (!articlesReady || !groupReady) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            }
+        } else {
         // 空态 ⇄ 筛选无结果 ⇄ 列表三块内容原先各自换 subtree，切换时整块硬切
         StateSwap(
             targetState = when {
@@ -426,7 +542,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
-                            onClick = { navController.navigate("import") },
+                            onClick = { navController.navigate(AppRoutes.IMPORT) },
                             shape = SmoothRoundedCornerShape(10.dp)
                         ) {
                             Text(stringResource(com.ilyskyo.blancall.R.string.import_first_article))
@@ -447,7 +563,10 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = { applyTagFilter(emptySet(), false) }) {
+                        Button(onClick = {
+                            applyGroupFilter(0L)
+                            applyTagFilter(emptySet(), false)
+                        }) {
                             Text(stringResource(com.ilyskyo.blancall.R.string.clear_filter))
                         }
                     }
@@ -482,7 +601,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                     if (article.id == filteredArticles.firstOrNull()?.id) Modifier.coachAnchor(listAnchor) else Modifier
                                 ),
                                 tags = chipTagsByArticle[article.id].orEmpty(),
-                                onTagClick = { tagId -> navController.navigate("tag/$tagId") },
+                                onTagClick = { tagId -> navController.navigate(AppRoutes.tag(tagId)) },
                                 dateFormat = dateFormat,
                                 reviewStatus = reviewStatusByArticle[article.id]
                                     ?: EbbinghausScheduler.ReviewStatus.NOT_STARTED,
@@ -492,7 +611,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                                 selectedIds - article.id
                                             else selectedIds + article.id
                                         } else {
-                                            navController.navigate("reader/${article.id}")
+                                            navController.navigate(AppRoutes.reader(article.id))
                                         }
                                     },
                                     onLongClick = {
@@ -536,7 +655,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                     if (article.id == filteredArticles.firstOrNull()?.id) Modifier.coachAnchor(listAnchor) else Modifier
                                 ),
                                 tags = chipTagsByArticle[article.id].orEmpty(),
-                                onTagClick = { tagId -> navController.navigate("tag/$tagId") },
+                                onTagClick = { tagId -> navController.navigate(AppRoutes.tag(tagId)) },
                                 dateFormat = dateFormat,
                                 reviewStatus = reviewStatusByArticle[article.id]
                                     ?: EbbinghausScheduler.ReviewStatus.NOT_STARTED,
@@ -546,7 +665,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                                 selectedIds - article.id
                                             else selectedIds + article.id
                                         } else {
-                                            navController.navigate("reader/${article.id}")
+                                            navController.navigate(AppRoutes.reader(article.id))
                                         }
                                     },
                                     onLongClick = {
@@ -576,6 +695,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                 }
             }
         }
+        }
 
         // 多选模式底部操作栏：删除选中 + 跨文复习（≥2篇）+ 取消
         // 多选操作条原来是整块凭空出现、同帧把列表高度顶掉。AnimatedVisibility 的内容本身
@@ -593,6 +713,8 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // 页面整体已不再让位系统导航条，这里只给贴底的操作栏补安全区
+                    .navigationBarsPadding()
                     // 返回手势进行中：操作条随进度下沉并淡出，读作「被手势收走」；
                     // 松手回位由 crossBackProgress 的弹簧负责（见上方 handler）。
                     .graphicsLayer {
@@ -636,7 +758,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                         onClick = {
                             val ids = selectedIds.joinToString(",")
                             exitCrossSelect()
-                            navController.navigate("cross/$ids")
+                            navController.navigate(AppRoutes.cross(joinedArticleIds = ids))
                         },
                         modifier = Modifier.weight(1f),
                         shape = SmoothRoundedCornerShape(12.dp),
@@ -661,6 +783,44 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
             onApplied = {
                 tagPickTargets = emptyList()
                 exitCrossSelect()
+            },
+        )
+    }
+
+    // 移动到文章组：组是唯一归属，选中后整批覆盖
+    if (showGroupPicker) {
+        BlancallAlertDialog(
+            onDismissRequest = { showGroupPicker = false },
+            title = { Text(stringResource(com.ilyskyo.blancall.R.string.document_group_move_title)) },
+            text = {
+                // 组多时列表会超出对话框高度：限定高度并允许滚动，否则下面的组点不到
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    groupData.groups.forEach { group ->
+                        TextButton(onClick = {
+                            groupStore.setArticleGroups(selectedIds, group.id)
+                            showGroupPicker = false
+                            exitCrossSelect()
+                        }) {
+                            Text(group.name)
+                        }
+                    }
+                    TextButton(onClick = {
+                        groupStore.setArticleGroups(selectedIds, 0L)
+                        showGroupPicker = false
+                        exitCrossSelect()
+                    }) {
+                        Text(stringResource(com.ilyskyo.blancall.R.string.document_group_move_none))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGroupPicker = false }) {
+                    Text(stringResource(com.ilyskyo.blancall.R.string.cancel))
+                }
             },
         )
     }
@@ -731,9 +891,11 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
             if (pendingPracticeArticleId > 0) {
                 when (sel) {
                     is PickerSelection.Base ->
-                        navController.navigate("practice/${pendingPracticeArticleId}?mode=${sel.mode.name}")
+                        navController.navigate(AppRoutes.practice(pendingPracticeArticleId, mode = sel.mode.name))
                     PickerSelection.Custom ->
-                        navController.navigate("custom_cloze_list/${pendingPracticeArticleId}?pick=true")
+                        navController.navigate(AppRoutes.customClozeList(pendingPracticeArticleId, pick = true))
+                    PickerSelection.QaDictation ->
+                        navController.navigate(AppRoutes.qaDictation(pendingPracticeArticleId))
                 }
             }
         }
@@ -742,7 +904,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun ArticleCard(
+internal fun ArticleCard(
     article: Article,
     /** 列表项动效（`animateListItem`）由调用方传入并挂在卡片根上 —— 少一层包装节点 */
     modifier: Modifier = Modifier,

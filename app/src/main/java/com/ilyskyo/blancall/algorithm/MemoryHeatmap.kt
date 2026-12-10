@@ -130,6 +130,10 @@ object MemoryHeatmap {
         var legacyBlanks = 0
 
         for (record in records) {
+            // 问答默写的 blankIndex 是卡片分句序号，不是文章句子坐标；它也没有
+            // answeredSentenceStarts，落进下面的 legacy 分支会把整篇分母摊脏。
+            // 热力图不参与问答默写，直接整条跳过。
+            if (record.mode == com.ilyskyo.blancall.data.model.PracticeMode.QA.name) continue
             val errorSentences = mutableSetOf<Int>()
             for (mistake in record.mistakes) {
                 val exact = mistake.sentenceIndex

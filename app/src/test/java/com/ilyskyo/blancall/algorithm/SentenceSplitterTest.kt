@@ -82,4 +82,22 @@ class SentenceSplitterTest {
         // Inc. 是缩写：不在 Inc. 后切，整段保持一句（右引号处也不应误判）
         assertTrue(sentences.isNotEmpty())
     }
+
+    // 2026-12-01 真机回归：波浪线曾被当成句末标点，
+    // 「…填平伤口。从第5~7天开始…」被拦腰切成「从第5~」+「7天…」两条。
+    @Test
+    fun `ASCII 波浪线是区间连接符不切句`() {
+        val text = "(3)肉芽组织增生和瘢痕形成:大约从第3天开始从伤口底部及边缘长出肉芽组织填平伤口。" +
+            "从第5~7天开始,成纤维细胞产生大量胶原纤维。"
+        val sentences = SentenceSplitter.split(text)
+        assertEquals(2, sentences.size)
+        assertTrue(sentences[1].contains("第5~7天"))
+    }
+
+    @Test
+    fun `全角波浪线不切句`() {
+        val sentences = SentenceSplitter.split("疗程 3～5 天。此后复查。")
+        assertEquals(2, sentences.size)
+        assertTrue(sentences[0].contains("3～5"))
+    }
 }

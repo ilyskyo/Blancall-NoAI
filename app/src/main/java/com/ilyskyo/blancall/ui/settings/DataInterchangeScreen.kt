@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 数据互换：人类可读 JSON 导出（记录 + 句子状态 + 标签）与 CSV 回灌。
@@ -116,7 +117,6 @@ fun DataInterchangeScreen(navController: NavController) {
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
         AmbientBackground()
         Column(
@@ -130,10 +130,9 @@ fun DataInterchangeScreen(navController: NavController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.interchange_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    modifier = Modifier.weight(1f)
                 )
             }
             Spacer(Modifier.height(12.dp))

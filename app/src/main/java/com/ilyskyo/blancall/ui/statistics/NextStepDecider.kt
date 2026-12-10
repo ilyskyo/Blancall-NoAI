@@ -24,8 +24,8 @@ internal sealed interface NextStep {
     /** 薄弱篇训练 */
     data class WeaknessDrill(val articleId: Long) : NextStep
 
-    /** 句子卡（[count] 为本次到期句数） */
-    data class SentenceCards(val count: Int) : NextStep
+    /** 知识卡片（[count] 为本次到期卡数） */
+    data class KnowledgeCards(val count: Int) : NextStep
 
     /** 错题集训（[count] 为未攻克条数） */
     data class MistakeDrill(val count: Int) : NextStep
@@ -40,7 +40,7 @@ internal sealed interface NextStep {
 /**
  * 把 [StudyCoach.Plan] 的第一条翻译成统计页可渲染的动作。
  *
- * 以前这里自己排优先级（到期文章 > 薄弱 > 句子），与首页今日计划不同序，
+ * 以前这里自己排优先级（到期文章 > 薄弱 > 知识卡片），与首页今日计划不同序，
  * 于是同一时刻两个页面推荐不同的事。现在它只是映射器：改首页顺序，统计页自动跟随。
  */
 internal object NextStepDecider {
@@ -53,7 +53,7 @@ internal object NextStepDecider {
         // 新加入计划是「开始第一遍」：入口相同，但文案不能共用「复习」
         StudyCoach.Kind.START_ARTICLE -> NextStep.StartArticle(item.articleId)
         StudyCoach.Kind.WEAK_ARTICLE -> NextStep.WeaknessDrill(item.articleId)
-        StudyCoach.Kind.SENTENCE_CARDS -> NextStep.SentenceCards(item.count)
+        StudyCoach.Kind.KNOWLEDGE_CARDS -> NextStep.KnowledgeCards(item.count)
         StudyCoach.Kind.MISTAKE_DRILL -> NextStep.MistakeDrill(item.count)
         StudyCoach.Kind.DAILY_GOAL -> NextStep.DailyGoal(item.count)
         null -> NextStep.AllClear

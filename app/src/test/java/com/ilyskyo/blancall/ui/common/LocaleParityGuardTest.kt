@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.common
@@ -670,11 +670,12 @@ class LocaleParityGuardTest {
         )
 
         /** 源语言里本来就不该有汉字的条目。
-         *  `sentence_card_colon` 是读屏播报里的全角冒号（它自己就不是汉字）；
+         *  `knowledge_card_colon` 是读屏播报里的全角冒号（它自己就不是汉字）；
+         *  `knowledge_card_source_title` 只有书名号与占位符。
          *  `first_line_preview` 是「把标题原文包起来的引号」，值里只有 `「%1$s」`。 */
-        // sentence_source_title 的默认值是「《%1$s》」：只有书名号与占位符，
+        // knowledge_card_source_title 的默认值是「《%1$s》」：只有书名号与占位符，
         // 本来就不该含汉字；六语各自决定括号样式（en 用弯引号、ru 用 «»）。
-        val CJK_EXEMPT = setOf("app_name", "sentence_card_colon", "first_line_preview", "csv_header_id", "ai_api_key", "notif_ongoing_short", "sentence_source_title")
+        val CJK_EXEMPT = setOf("app_name", "knowledge_card_colon", "first_line_preview", "csv_header_id", "ai_api_key", "notif_ongoing_short", "knowledge_card_source_title", "ai_provider_deepseek")
 
         val PH_KT_REF = Regex("""R\.(?:string|plurals)\.([A-Za-z0-9_]+)""")
         val PH_XML_REF = Regex("""@(?:string|plurals)/([A-Za-z0-9_]+)""")
@@ -692,7 +693,7 @@ class LocaleParityGuardTest {
         val PH_LEAD_PUNCT = Regex("""^[，、；：/·…]""")
 
         /** 故意做拼接片段的条目：读屏播报里接在标题后面的「，来自《…》」与那个全角冒号。 */
-        val FRAGMENT_ALLOWED = setOf("sentence_card_from", "sentence_card_colon")
+        val FRAGMENT_ALLOWED = setOf("knowledge_card_from", "knowledge_card_colon")
 
         // 英/俄/韩的正字里没有汉字，出现即视为漏译（日语不查：汉字是它们的正字）
         val MUST_NOT_CONTAIN_HANZI = setOf("values-en", "values-ru", "values-ko")

@@ -75,13 +75,16 @@ object BackupManager {
         "records.json",
         "fsrs_state.json",
         "custom_cloze.json",
+        "knowledge_card_configs.json",
         "mask_config.json",
         "home_layout.json",
-        "sentence_card.json",
+        "knowledge_card.json",
         "reader_prefs.json",
         // 划线 / 批注（ReadingMarkStore）：用户逐篇写下的东西，丢了没法重建
         "reading_marks.json",
         "tags.json",
+        // 文章组（文档组导入）：一篇文章的唯一归属；丢了文章还在但分组全散
+        "article_groups.json",
         // 成就解锁时刻（AchievementTimelineStore）：徽章本身是派生的，但「何时拿到」只有这一份，
         // 备份里没有它，恢复之后统计页就答不出「这周新得了几枚」
         "achievements.json",
@@ -142,7 +145,7 @@ object BackupManager {
         /** 文章正文。内容包（用户自己导入的 zip 解出来的 txt）跟文章一起走。 */
         ARTICLES(
             "articles",
-            fileNames = listOf("articles.json"),
+            fileNames = listOf("articles.json", "article_groups.json"),
             dirNames = listOf("content_packs"),
         ),
 
@@ -163,7 +166,7 @@ object BackupManager {
         /** 标签 / 自定义挖空 / 遮挡配置：组织方式与自建题面 */
         ORGANIZE(
             "organize",
-            fileNames = listOf("tags.json", "custom_cloze.json", "mask_config.json"),
+            fileNames = listOf("tags.json", "custom_cloze.json", "knowledge_card_configs.json", "mask_config.json"),
         ),
 
         /** 手写墨迹（错题本里的笔迹图） */
@@ -175,7 +178,7 @@ object BackupManager {
             fileNames = listOf(
                 "reader_prefs.json",
                 "home_layout.json",
-                "sentence_card.json",
+                "knowledge_card.json",
                 "appearance.json",
                 "exam_goal.json",
                 "achievements.json",

@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.western
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import android.annotation.SuppressLint
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 
@@ -118,6 +120,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 内置素材库（可扩展卡片页）。
@@ -169,10 +172,9 @@ fun WesternThoughtScreen(navController: NavController) {
                 .heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            TopBarTitle(
                 text = stringResource(com.ilyskyo.blancall.R.string.nav_library),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                modifier = Modifier.weight(1f)
             )
         }
         // 滚动驱动的底栏自动收起：内容前进时导航栏让位、回滚时恢复（不再需要避让留白）
@@ -191,7 +193,7 @@ fun WesternThoughtScreen(navController: NavController) {
                     meta = lib.metaLine.ifBlank { stringResource(com.ilyskyo.blancall.R.string.western_selected_content) },
                     accent = libraryAccent(lib.accentColor),
                     icon = AppIconKind.Library,
-                    onClick = { navController.navigate("philo_content/${lib.id}") }
+                    onClick = { navController.navigate(AppRoutes.philoContent(lib.id)) }
                 )
             }
             if (packs.isNotEmpty()) {
@@ -215,7 +217,7 @@ fun WesternThoughtScreen(navController: NavController) {
                         meta = stringResource(com.ilyskyo.blancall.R.string.content_pack_title),
                         accent = libraryAccent(0xFF3E6B57),
                         icon = AppIconKind.Articles,
-                        onClick = { navController.navigate("philo_packs") },
+                        onClick = { navController.navigate(AppRoutes.PHILO_PACKS) },
                         trailing = {
                             BatchImportPill(
                                 text = stringResource(com.ilyskyo.blancall.R.string.library_batch_import),
@@ -627,12 +629,8 @@ fun LibraryContentPage(
         ) {
             BackButton(onClick = onBack)
             Spacer(Modifier.width(12.dp))
-            Text(
+            TopBarTitle(
                 text = lib.title,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
 
@@ -875,8 +873,10 @@ fun LibraryContentPage(
                                 if (url.endsWith(".pdf", ignoreCase = true)) {
                                     val assetPath = url.removePrefix("file:///android_asset/")
                                     navController.navigate(
-                                        "pdf_preview?asset=${Uri.encode(assetPath)}" +
-                                            "&title=${Uri.encode(currentPerson)}"
+                                        AppRoutes.pdfPreview(
+                                            Uri.encode(assetPath),
+                                            Uri.encode(currentPerson),
+                                        )
                                     )
                                     return true
                                 }
@@ -999,9 +999,11 @@ fun LibraryContentPage(
                     if (articleId > 0) {
                         when (sel) {
                             is PickerSelection.Base ->
-                                navController.navigate("practice/${articleId}?mode=${sel.mode.name}")
+                                navController.navigate(AppRoutes.practice(articleId, mode = sel.mode.name))
                             PickerSelection.Custom ->
-                                navController.navigate("custom_cloze_list/${articleId}?pick=true")
+                                navController.navigate(AppRoutes.customClozeList(articleId, pick = true))
+                            PickerSelection.QaDictation ->
+                                navController.navigate(AppRoutes.qaDictation(articleId))
                         }
                     }
                 }

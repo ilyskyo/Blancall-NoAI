@@ -116,6 +116,18 @@ class FsrsStateStoreSentenceTest {
         assertTrue(store.allSentenceStates().values.none { it.reviewCount == 9 })
     }
 
+    @Test
+    fun `自定义问答卡键可保存重载并定向删除`() {
+        await()
+        val key = KnowledgeCardConfigStore.keyFor(91L)
+        val state = FsrsEngine.CardState(reviewCount = 3, due = 456L, lastReview = 123L)
+        store.saveSentence(key, state)
+        runBlocking { store.reload() }
+        assertEquals(state, store.getSentence(key))
+        assertEquals(1, store.removeSentenceKeys(listOf(key)))
+        assertNull(store.getSentence(key))
+    }
+
     // ── 学习任务流：暂停 / 恢复 / 改期（与文章状态同文件同锁）──
 
     private val day = 24L * 60 * 60 * 1000

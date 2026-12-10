@@ -24,8 +24,10 @@ import com.ilyskyo.blancall.data.model.PracticeRecord
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.InProgressPracticeStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardSession
 import com.ilyskyo.blancall.data.repository.RecordRepository
-import com.ilyskyo.blancall.data.repository.SentenceCardStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardStore
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.theme.ReminderPrefs
 import kotlinx.coroutines.Dispatchers
@@ -177,9 +179,16 @@ class ReminderWorker(
 
         val sentenceStates = fsrs?.allSentenceStates().orEmpty()
         val today = DayBucket.localDate(now)
-        val sentenceCardPracticedToday = sentenceStates.values.any { state ->
+        val knowledgeCardPracticedToday = sentenceStates.values.any { state ->
             state.reviewCount > 0 && DayBucket.localDate(state.lastReview) == today
         }
+        // 配置卡键 → 文章 id：问答卡的键无法解析文章，到期统计必须靠它，且暂停过滤同口径。
+        // 与首页/桌面组件共用同一份派生视图，避免三处各写一遍配置映射。
+        val knowledgeCardConfig = KnowledgeCardSession.configsOf(
+            runCatching {
+                KnowledgeCardConfigStore.getInstance(context.filesDir).selectedConfigs()
+            }.getOrDefault(emptyMap())
+        )
 
         // 与首页、统计页共用同一份取数：到期文章含模板兜底，句子数用「全部到期句」；
         // 未完成练习只保留未暂停、未删除、仍有剩余空的记录。
@@ -195,10 +204,12 @@ class ReminderWorker(
                 resumables = runCatching {
                     InProgressPracticeStore.scan(context.filesDir)
                 }.getOrDefault(emptyList()),
-                todaySentenceKey = runCatching {
-                    SentenceCardStore.getInstance(context.filesDir).today()
+                todayKnowledgeCardKey = runCatching {
+                    KnowledgeCardStore.getInstance(context.filesDir).today()
                         ?.takeIf { it.date == today.toString() }?.key
                 }.getOrNull(),
+                cardArticleIds = knowledgeCardConfig.cardArticleIds,
+                configuredArticleIds = knowledgeCardConfig.configuredArticleIds,
                 enrolled = enrolled,
             ),
             now = now,
@@ -233,10 +244,10 @@ class ReminderWorker(
             dailyGoal = ReminderPrefs.dailyPracticeGoal,
             dueArticleCount = dueReviewArticles.size,
             dueNewArticleCount = dueNewArticles.size,
-            dueSentenceCount = snapshot.sentenceTotalDue,
+            dueKnowledgeCardCount = snapshot.knowledgeCardTotalDue,
             firstDueArticleId = firstDueArticleId,
             firstNewArticleId = firstNewArticleId,
-            sentenceCardPracticedToday = sentenceCardPracticedToday,
+            knowledgeCardPracticedToday = knowledgeCardPracticedToday,
             hasIncompletePractice = incomplete != null,
             incompleteArticleId = incomplete?.articleId ?: -1L,
             incompleteRemaining = incomplete?.remaining ?: 0,

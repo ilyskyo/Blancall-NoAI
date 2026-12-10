@@ -1,0 +1,367 @@
+// Copyright (c) 2026 ilyskyo
+// SPDX-License-Identifier: MIT
+
+package com.ilyskyo.blancall.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.ilyskyo.blancall.R
+import com.ilyskyo.blancall.algorithm.AnswerChecker
+import com.ilyskyo.blancall.algorithm.BlancallGenerator
+import com.ilyskyo.blancall.algorithm.DictationScorer
+import com.ilyskyo.blancall.algorithm.FsrsEngine
+import com.ilyskyo.blancall.algorithm.QaDictationScoring
+import com.ilyskyo.blancall.data.model.PracticeMode
+import com.ilyskyo.blancall.data.model.PracticeRecord
+import com.ilyskyo.blancall.data.repository.ArticleRepository
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
+import com.ilyskyo.blancall.data.repository.FsrsStateStore
+import com.ilyskyo.blancall.data.repository.RecordRepository
+import com.ilyskyo.blancall.data.repository.ReviewLogStore
+import com.ilyskyo.blancall.data.repository.ReviewSource
+import com.ilyskyo.blancall.ui.theme.AppPrefs
+import com.ilyskyo.blancall.ui.theme.ReminderPrefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * 「问答默写」的会话状态机：勾选问答卡 → 逐卡默写 → 反向默写同款判分 → 汇总落库。
+ *
+ * 与 [PracticeViewModel] 刻意分开：问答默写是「逐卡提交 + 逐卡结果」，
+ * 而挖空练习是「一次提交判全部空」；塞进同一个 VM 会把两套状态机缠在一起。
+ *
+ * 记忆状态仍以「一张问答卡」为单位，写回 [FsrsStateStore] 的 `s:-id:custom` 键；
+ * 复习日志用 [ReviewSource.QA_DICTATION] 标注来源。
+ */
+class QaDictationViewModel(application: Application) : AndroidViewModel(application) {
+
+    enum class Phase { LOADING, PICK, PRACTICE, RESULT, EMPTY, FAILED }
+
+    /** 勾选页/作答页共用的一张卡（answer 只在该卡提交后用于判分，不在勾选页展示） */
+    data class CardItem(
+        val id: Long,
+        val articleId: Long,
+        val question: String,
+        val answer: String,
+        /** true = 归属当前文章；false = 通用卡（articleId=0） */
+        val articleScoped: Boolean,
+    )
+
+    data class UiState(
+        val phase: Phase = Phase.LOADING,
+        val articleId: Long = 0L,
+        val articleTitle: String = "",
+        val items: List<CardItem> = emptyList(),
+        val selectedIds: Set<Long> = emptySet(),
+        val queue: List<Long> = emptyList(),
+        val cursor: Int = 0,
+        val input: String = "",
+        val outcome: QaDictationScoring.CardOutcome? = null,
+        val outcomes: List<QaDictationScoring.CardOutcome> = emptyList(),
+        val summary: QaDictationScoring.SessionSummary? = null,
+        val busy: Boolean = false,
+        val resultSaved: Boolean = false,
+        val errorRes: Int? = null,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val app = application
+    private val articleRepository =
+        ArticleRepository(application.filesDir.resolve("articles.json").absolutePath)
+    private val configStore = KnowledgeCardConfigStore.getInstance(application.filesDir)
+    private val fsrsStore =
+        FsrsStateStore.getInstance(application.filesDir.resolve("fsrs_state.json").absolutePath)
+    private val recordRepository =
+        RecordRepository.getInstance(application.filesDir.resolve("records.json").absolutePath)
+
+    private var fullItems: List<CardItem> = emptyList()
+    private var clausesByCardId: MutableMap<Long, List<String>> = mutableMapOf()
+    private var startedAt: Long = 0L
+    private var loadedArticleIds: List<Long> = emptyList()
+    private var currentArticleIds: List<Long> = emptyList()
+
+    /** 进入页面时加载一次；重复调用（旋转/重组）不重排，避免清掉已勾选状态 */
+    fun load(articleId: Long) = load(listOf(articleId))
+
+    /** 组级问答默写：合并多篇文章当前配置里的自定义问答卡。 */
+    fun load(articleIds: List<Long>) {
+        val ids = articleIds.filter { it > 0L }.distinct().sorted()
+        if (ids.isEmpty()) {
+            // 路由参数缺失（articleId=0）或组内文章全被删除：不能停在 LOADING 转圈，
+            // 直接进入空态，让用户看到「没有可练的卡」并可返回。
+            loadedArticleIds = emptyList()
+            currentArticleIds = emptyList()
+            _state.value = UiState(phase = Phase.EMPTY)
+            return
+        }
+        if (ids == loadedArticleIds) return
+        loadedArticleIds = ids
+        currentArticleIds = ids
+        viewModelScope.launch {
+            val primaryId = ids.first()
+            _state.value = UiState(phase = Phase.LOADING, articleId = primaryId)
+            val perArticle = withContext(Dispatchers.IO) {
+                runCatching {
+                    ids.map { id ->
+                        val title = articleRepository.getArticleById(id)?.title.orEmpty()
+                        val config = configStore.selectedConfig(id)
+                        Triple(id, title, config)
+                    }
+                }.getOrNull()
+            }
+            if (perArticle == null) {
+                _state.value = UiState(phase = Phase.FAILED, articleId = primaryId)
+                return@launch
+            }
+            // 问答默写只认当前配置里的 CUSTOM 条目；不再有旧版 Store，也没有通用卡。
+            // 按文章顺序 + 配置条目顺序取卡，保证同一篇文章的问答卡顺序稳定。
+            fullItems = perArticle.flatMap { (articleId, _, config) ->
+                config?.entries.orEmpty()
+                    .filter { it.type == KnowledgeCardConfigStore.EntryType.CUSTOM }
+                    .mapNotNull { entry ->
+                        val id = KnowledgeCardConfigStore.cardIdFromKey(entry.key)
+                            ?: return@mapNotNull null
+                        CardItem(
+                            id = id,
+                            articleId = articleId,
+                            question = entry.question,
+                            answer = entry.answer,
+                            articleScoped = true,
+                        )
+                    }
+            }.distinctBy { it.id }
+            if (fullItems.isEmpty()) {
+                _state.value = UiState(
+                    phase = Phase.EMPTY,
+                    articleId = primaryId,
+                    articleTitle = perArticle.firstOrNull()?.second.orEmpty(),
+                )
+                return@launch
+            }
+            _state.value = UiState(
+                phase = Phase.PICK,
+                articleId = primaryId,
+                articleTitle = perArticle.firstOrNull()?.second.orEmpty(),
+                items = fullItems,
+                selectedIds = fullItems.mapTo(LinkedHashSet()) { it.id },
+            )
+        }
+    }
+
+    /** 从「去创建问答卡」返回后重载一次 */
+    fun reload() {
+        loadedArticleIds = emptyList()
+        if (currentArticleIds.isNotEmpty()) load(currentArticleIds)
+    }
+
+    /** 只在空态/失败态重载：页面恢复时调用，不打扰进行中的练习 */
+    fun reloadIfEmpty() {
+        val phase = _state.value.phase
+        if (phase == Phase.EMPTY || phase == Phase.FAILED) reload()
+    }
+
+    fun toggle(id: Long) {
+        val cur = _state.value
+        if (cur.phase != Phase.PICK) return
+        val next = cur.selectedIds.toMutableSet()
+        if (!next.add(id)) next.remove(id)
+        _state.value = cur.copy(selectedIds = next)
+    }
+
+    fun selectAll() {
+        val cur = _state.value
+        if (cur.phase != Phase.PICK) return
+        _state.value = cur.copy(selectedIds = cur.items.mapTo(LinkedHashSet()) { it.id })
+    }
+
+    fun deselectAll() {
+        val cur = _state.value
+        if (cur.phase != Phase.PICK) return
+        _state.value = cur.copy(selectedIds = emptySet())
+    }
+
+    /** 开始 / 再练一轮：沿用当前勾选 */
+    fun start() {
+        val cur = _state.value
+        if (cur.selectedIds.isEmpty()) return
+        val queue = fullItems.filter { it.id in cur.selectedIds }.map { it.id }
+        if (queue.isEmpty()) return
+        clausesByCardId = mutableMapOf()
+        startedAt = System.currentTimeMillis()
+        _state.value = cur.copy(
+            phase = Phase.PRACTICE,
+            queue = queue,
+            cursor = 0,
+            input = "",
+            outcome = null,
+            outcomes = emptyList(),
+            summary = null,
+            busy = false,
+            resultSaved = false,
+            errorRes = null,
+        )
+    }
+
+    fun updateInput(text: String) {
+        val cur = _state.value
+        if (cur.phase != Phase.PRACTICE || cur.outcome != null) return
+        _state.value = cur.copy(input = text)
+    }
+
+    /** 提交当前卡：后台判分，结果立刻回到 UI */
+    fun submitCurrent() {
+        val cur = _state.value
+        if (cur.busy || cur.phase != Phase.PRACTICE || cur.outcome != null) return
+        val cardId = cur.queue.getOrNull(cur.cursor) ?: return
+        val card = fullItems.firstOrNull { it.id == cardId } ?: return
+        val input = cur.input
+        if (input.isBlank()) return
+        _state.value = cur.copy(busy = true, errorRes = null)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    val clauses = BlancallGenerator.splitDictationClauses(card.answer)
+                    val check = AnswerChecker.checkDictation(clauses, input)
+                    val sim = DictationScorer.score(card.answer, input)
+                    Triple(clauses, check, sim)
+                }.getOrNull()
+            }
+            if (result == null) {
+                _state.value = _state.value.copy(busy = false, errorRes = R.string.qa_dictation_failed)
+                return@launch
+            }
+            val (clauses, check, sim) = result
+            clausesByCardId[cardId] = clauses
+            val outcome = QaDictationScoring.CardOutcome(
+                cardId = cardId,
+                articleId = card.articleId,
+                cardIndex = cur.cursor,
+                check = check,
+                similarity = sim,
+                clauseCount = clauses.size,
+            )
+            _state.value = _state.value.copy(
+                busy = false,
+                outcome = outcome,
+                outcomes = _state.value.outcomes + outcome,
+            )
+        }
+    }
+
+    /** 下一题；最后一题自动结算 */
+    fun next() {
+        val cur = _state.value
+        if (cur.outcome == null || cur.busy) return
+        if (cur.cursor < cur.queue.lastIndex) {
+            _state.value = cur.copy(cursor = cur.cursor + 1, input = "", outcome = null)
+        } else {
+            finalize()
+        }
+    }
+
+    /** 中途「结束本次」：只结算已经提交的卡；一张都没提交则回勾选页 */
+    fun finishEarly() {
+        val cur = _state.value
+        if (cur.busy) return
+        if (cur.outcomes.isEmpty()) {
+            _state.value = cur.copy(
+                phase = Phase.PICK,
+                queue = emptyList(),
+                cursor = 0,
+                input = "",
+                outcome = null,
+            )
+            return
+        }
+        finalize()
+    }
+
+    /** 结果页「再练一轮」 */
+    fun restart() {
+        start()
+    }
+
+    /**
+     * 结算：写一条 [PracticeRecord] + 批量推进每张卡的句子级 FSRS 状态。
+     *
+     * 顺序：先插入记录拿 id，再写状态与复习日志（日志要带 recordId）。
+     * 失败只吞异常，不影响结果页展示 —— 与 [PracticeViewModel] 同一条原则。
+     */
+    private fun finalize() {
+        val cur = _state.value
+        if (cur.busy || cur.outcomes.isEmpty()) return
+        val outcomes = cur.outcomes
+        val summary = QaDictationScoring.summarize(outcomes)
+        _state.value = cur.copy(
+            phase = Phase.RESULT,
+            summary = summary,
+            busy = true,
+            errorRes = null,
+        )
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val useSimilarity = AppPrefs.useSimilarityRating
+                    val sessionRating = ratingFor(
+                        similarity = summary.similarity,
+                        accuracy = summary.accuracy,
+                        useSimilarityRating = useSimilarity,
+                        strongHinted = false,
+                    )
+                    // 单篇：归属该文章；多篇（组级）：articleId=-1 + sourceArticleIds，
+                    // 与跨文练习同一口径，避免整组记录全算到第一篇文章头上。
+                    val sourceArticleIds = outcomes.map { it.articleId }
+                        .filter { it > 0L }
+                        .distinct()
+                    val recordArticleId = if (sourceArticleIds.size <= 1) {
+                        sourceArticleIds.firstOrNull() ?: cur.articleId
+                    } else {
+                        -1L
+                    }
+                    val record = PracticeRecord(
+                        articleId = recordArticleId,
+                        sourceArticleIds = if (sourceArticleIds.size > 1) sourceArticleIds else emptyList(),
+                        mode = PracticeMode.QA.name,
+                        totalBlanks = summary.totalClauses,
+                        correctCount = summary.correctCount,
+                        mistakes = QaDictationScoring.mergeMistakes(outcomes, clausesByCardId),
+                        duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                        similarity = summary.similarity,
+                        rating = sessionRating.value,
+                    )
+                    val inserted = recordRepository.insert(record)
+                    val ratings = outcomes.associate { outcome ->
+                        // 每张卡单独评级：一张卡里的句子没写对，不应拖累同场其它卡
+                        KnowledgeCardConfigStore.keyFor(outcome.cardId) to ratingFor(
+                            similarity = outcome.similarity,
+                            accuracy = outcome.check.overallScore,
+                            useSimilarityRating = useSimilarity,
+                            strongHinted = false,
+                        )
+                    }
+                    applySentenceRatings(
+                        store = fsrsStore,
+                        reviewLogFile = File(app.filesDir, ReviewLogStore.FILE_NAME),
+                        ratings = ratings,
+                        source = ReviewSource.QA_DICTATION,
+                        recordId = inserted.id,
+                        // 与句子卡共用一张卡：默写评完也要能在句子卡回看里高亮本次评级
+                        markLastRating = true,
+                    )
+                    true
+                }.getOrDefault(false)
+            }
+            ReminderPrefs.recordStudyToday()
+            if (saved) AppPrefs.noteDonationCompletion()
+            _state.value = _state.value.copy(busy = false, resultSaved = saved)
+        }
+    }
+}

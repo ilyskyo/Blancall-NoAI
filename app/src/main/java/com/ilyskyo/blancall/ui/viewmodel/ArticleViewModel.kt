@@ -9,18 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ilyskyo.blancall.algorithm.SentenceSelector
 import com.ilyskyo.blancall.data.model.Article
+import com.ilyskyo.blancall.data.repository.ArticleDeletionManager
 import com.ilyskyo.blancall.data.repository.ArticleRepository
-import com.ilyskyo.blancall.data.repository.CustomClozeStore
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
-import com.ilyskyo.blancall.data.repository.HomeLayoutStore
-import com.ilyskyo.blancall.data.repository.InkStore
-import com.ilyskyo.blancall.data.repository.MaskConfigStore
-import com.ilyskyo.blancall.data.repository.RecordRepository
-import com.ilyskyo.blancall.data.repository.ReaderPrefsStore
-import com.ilyskyo.blancall.data.repository.ReadingMarkStore
-import com.ilyskyo.blancall.data.repository.SentenceCardStore
-import com.ilyskyo.blancall.data.repository.TagStore
-import com.ilyskyo.blancall.ui.theme.AppPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,6 +48,14 @@ class ArticleViewModel(application: Application) : AndroidViewModel(application)
     /** 冷启动门闩：文章库异步读盘，首页在就绪前不能把空列表当成真实空态。 */
     suspend fun awaitLoaded() = repository.awaitLoaded()
 
+    /**
+     * 首载完成后的文章快照。
+     *
+     * [articles] 是 stateIn(emptyList())：UI 首帧拿到的空列表只是初值，
+     * 用它判定「没有文章」会先闪一屏空态。空态门闩请以本方法为准。
+     */
+    suspend fun loadedArticlesSnapshot(): List<Article> = repository.loadedSnapshot()
+
     fun insertArticle(
         title: String,
         content: String,
@@ -88,71 +87,12 @@ class ArticleViewModel(application: Application) : AndroidViewModel(application)
     fun deleteArticle(article: Article) = deleteArticles(listOf(article))
 
     /**
-     * 批量删除：文章库与首页卡片各只落盘一次，其余按 id 级联。
-     * 旧实现多选删除逐篇起协程，每篇都全量重写 articles/records/fsrs，
-     * 且 HomeLayout 的 getCards/saveCards 之间没有同一把锁，交错时会互相覆盖。
+     * 删除文章：文章本体立即从文章库移除，级联清理延迟到撤销窗口之后。
+     * 具体状态机与崩溃兜底见 [ArticleDeletionManager]。
      */
     fun deleteArticles(articles: List<Article>) {
         if (articles.isEmpty()) return
-        val ids = articles.map { it.id }.toSet()
-        viewModelScope.launch {
-            try {
-                repository.deleteAll(ids)
-                val filesDir = getApplication<Application>().filesDir
-                val recordRepo = RecordRepository.getInstance(
-                    filesDir.resolve("records.json").absolutePath
-                )
-                val fsrsStore = FsrsStateStore.getInstance(
-                    filesDir.resolve("fsrs_state.json").absolutePath
-                )
-                withContext(Dispatchers.IO) {
-                    try {
-                        ids.forEach { recordRepo.deleteByArticleId(it) }
-                        ids.forEach {
-                            fsrsStore.remove(it)
-                            fsrsStore.removeSentencesForArticle(it)
-                        }
-                        val clozeStore = CustomClozeStore.getInstance(filesDir)
-                        val maskStore = MaskConfigStore.getInstance(filesDir)
-                        val layout = HomeLayoutStore.getInstance(filesDir)
-                        // 先根据卡片反查（旧卡无 articleId 时需查配置库）再删配置，顺序不可颠倒
-                        val cards = layout.getCards()
-                        val keep = cards.filterNot { c ->
-                            ids.any { id ->
-                                when (c.type) {
-                                    HomeLayoutStore.CardType.CUSTOM_CLOZE ->
-                                        c.articleId == id ||
-                                            (c.articleId <= 0L && runCatching { clozeStore.findArticleIdByConfigId(c.refId) }.getOrNull() == id)
-                                    HomeLayoutStore.CardType.CUSTOM_MASK ->
-                                        c.articleId == id ||
-                                            (c.articleId <= 0L && runCatching { maskStore.findArticleIdByConfigId(c.refId) }.getOrNull() == id)
-                                    HomeLayoutStore.CardType.ARTICLE ->
-                                        c.refId == id || c.id == HomeLayoutStore.articleCardId(id)
-                                    else -> false
-                                }
-                            }
-                        }
-                        if (keep.size != cards.size) layout.saveCards(keep)
-                        ids.forEach { id ->
-                            clozeStore.removeArticle(id)
-                            maskStore.removeArticle(id)
-                            filesDir.resolve("practice_state_$id.json").delete()
-                            SentenceCardStore.getInstance(filesDir).clearIfArticle(id)
-                            TagStore.getInstance(filesDir).removeArticle(id)
-                            ReaderPrefsStore.getInstance(getApplication()).removeArticle(id)
-                            ReadingMarkStore.getInstance(filesDir).removeArticle(id)
-                            AppPrefs.clearArticleReadingState(id)
-                            InkStore.getInstance(filesDir.resolve("ink").absolutePath)
-                                .deleteByArticleId(id)
-                        }
-                    } catch (e: Exception) {
-                        Log.e("ArticleViewModel", "deleteArticles cascade cleanup failed", e)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("ArticleViewModel", "deleteArticles failed", e)
-            }
-        }
+        ArticleDeletionManager.deleteWithUndo(getApplication(), articles)
     }
 
     fun updateArticle(article: Article) {

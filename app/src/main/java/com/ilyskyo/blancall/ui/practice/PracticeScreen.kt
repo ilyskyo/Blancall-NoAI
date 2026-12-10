@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.practice
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -98,6 +100,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,11 +127,14 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
     // 9 个形参 + 默认值会触发当前 Compose 编译器生成一段被 ART 拒绝的字节码
     // （VerifyError: Undefined unexpected as arg to if-eqz）。从 currentBackStackEntry
     // 读取既避开该缺陷，也让 cross/practice 两条路由共用同一个入口。
-    val launchOneShotToken = navController.currentBackStackEntry?.arguments?.getLong("oneShot") ?: 0L
-    val launchBudgetMinutes = navController.currentBackStackEntry?.arguments?.getInt("budget") ?: 0
+    val launchOneShotToken = navController.currentBackStackEntry?.arguments
+        ?.getLong(AppRoutes.Args.ONE_SHOT) ?: 0L
+    val launchBudgetMinutes = navController.currentBackStackEntry?.arguments
+        ?.getInt(AppRoutes.Args.BUDGET) ?: 0
     // 使用引导进入时，模式选择卡上补一句「先选模式、再拖标题」：刚进来时标题还不可拖，
     // 不说明的话用户会以为引导说错了
-    val guideHint = navController.currentBackStackEntry?.arguments?.getBoolean("guide") ?: false
+    val guideHint = navController.currentBackStackEntry?.arguments
+        ?.getBoolean(AppRoutes.Args.GUIDE) ?: false
 
     val wordBlankCount by vm.wordBlankCount.collectAsStateWithLifecycle()
 
@@ -409,7 +415,7 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
             // 慢慢拖反而切了模式 —— 和翻卡是同一类错：距离是位移，速度才是意图。
             val titleVelocity = remember { VelocityTracker() }
             val titleFlingCommitPx = with(LocalDensity.current) { Motion.flingCommitDpPerSec.dp.toPx() }
-            Text(
+            TopBarTitle(
                 text = article?.title ?: "",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.primary,
@@ -456,8 +462,6 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                             }
                         }
                     },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
             if (budgetDeadline > 0L && !isSubmitted) {
                 Text(
@@ -957,7 +961,7 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                     ) {
                     // 判分卡"查看本篇文章数据"：仅单篇文章练习时可用（跨文复习无单篇统计页）
                     val viewArticleData: (() -> Unit)? = if (articleIds.size == 1) {
-                        { navController.navigate("statistics/${articleIds.first()}") }
+                        { navController.navigate(AppRoutes.statistics(articleIds.first())) }
                     } else null
                     when (currentMode) {
                         BlancallMode.SENTENCE -> SentenceClozeContent(
@@ -1115,6 +1119,24 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                                     label = stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
                                     glyph = ModeGlyph.CUSTOM,
                                     onClick = { showCrossCustomSheet = true }
+                                )
+                            }
+                            // 问答默写：独立页面。只有单篇练习才能确定问答卡的归属，
+                            // 跨文复习不显示；点进来后原练习页被替换，返回直接回上一级。
+                            if (!isCrossMode && articleIds.size == 1 && articleIds.first() > 0L) {
+                                ModeOptionDivider()
+                                ModeOptionRow(
+                                    label = stringResource(com.ilyskyo.blancall.R.string.qa_dictation),
+                                    glyph = ModeGlyph.QA,
+                                    onClick = {
+                                        modeSelected = true
+                                        val route = navController.currentDestination?.route
+                                        navController.navigate(AppRoutes.qaDictation(articleIds.first())) {
+                                            if (route != null) {
+                                                popUpTo(route) { inclusive = true }
+                                            }
+                                        }
+                                    }
                                 )
                             }
                         }

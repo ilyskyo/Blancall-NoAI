@@ -6,6 +6,7 @@ package com.ilyskyo.blancall.data.repository
 import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.algorithm.SentenceSelector
 import com.ilyskyo.blancall.data.model.Article
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -15,19 +16,19 @@ import org.junit.Test
 import kotlin.random.Random
 
 /**
- * [DailySentenceCoordinator] 回归测试（JVM + 临时目录）。
+ * [KnowledgeCardCoordinator] 回归测试（JVM + 临时目录）。
  *
- * 注意：SentenceCardStore 为进程级单例（目录与实例经 [SentenceCardTestDir] 与其它测试类共享），
+ * 注意：KnowledgeCardStore 为进程级单例（目录与实例经 [KnowledgeCardTestDir] 与其它测试类共享），
  * 因此每用例开头必须 store.clear()，并用固定 now（2031 年）与其它测试类的日期键隔离，
  * 保证用例不依赖执行顺序。
  *
  * 覆盖：抽新句与同日幂等、到期优先、快照失效重抽、零候选空态、
  * 队列（今日置顶 / 到期按 due 升序 / 新句全量入队 / 解析失败跳过）与今日句去重。
  */
-class DailySentenceCoordinatorTest {
+class KnowledgeCardCoordinatorTest {
 
     companion object {
-        private val store = SentenceCardTestDir.store
+        private val store = KnowledgeCardTestDir.store
     }
 
     private val day = 24L * 60 * 60 * 1000
@@ -50,10 +51,10 @@ class DailySentenceCoordinatorTest {
         store.clear()
         val a1 = article(1, "山重水复疑无路，柳暗花明又一村。")
         val a2 = article(2, "会当凌绝顶，一览众山小。")
-        val s1 = DailySentenceCoordinator.ensureToday(store, listOf(a1, a2), emptyMap(), now, Random(1))
+        val s1 = KnowledgeCardCoordinator.ensureToday(store, listOf(a1, a2), emptyMap(), now, Random(1))
         assertNotNull(s1)
         // 换一个随机种子再次调用：同日应直接返回已有快照（幂等，不换句）
-        val s2 = DailySentenceCoordinator.ensureToday(store, listOf(a1, a2), emptyMap(), now, Random(2))
+        val s2 = KnowledgeCardCoordinator.ensureToday(store, listOf(a1, a2), emptyMap(), now, Random(2))
         assertNotNull(s2)
         assertEquals(s1!!.key, s2!!.key)
         assertEquals(s1.text, s2.text)
@@ -72,7 +73,7 @@ class DailySentenceCoordinatorTest {
             k1 to state(due = now - 2 * day, lastReview = now - 10 * day),
             k2 to state(due = now - 5 * day, lastReview = now - 20 * day), // 更逾期 → 应被选中
         )
-        val snap = DailySentenceCoordinator.ensureToday(store, listOf(a1, a2), states, now, Random(1))
+        val snap = KnowledgeCardCoordinator.ensureToday(store, listOf(a1, a2), states, now, Random(1))
         assertEquals(k2, snap?.key)
         assertEquals(text2, snap?.text)
         assertEquals(2L, snap?.articleId)
@@ -82,11 +83,11 @@ class DailySentenceCoordinatorTest {
     fun `ensureToday 快照失效后重抽`() {
         store.clear()
         val a1 = article(1, "春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。")
-        val snap1 = DailySentenceCoordinator.ensureToday(store, listOf(a1), emptyMap(), now, Random(3))
+        val snap1 = KnowledgeCardCoordinator.ensureToday(store, listOf(a1), emptyMap(), now, Random(3))
         assertNotNull(snap1)
         // 文章内容被编辑：移除已抽句 → 快照失效，应重抽为另一句
         val edited = a1.copy(content = a1.content.replace(snap1!!.text, ""))
-        val snap2 = DailySentenceCoordinator.ensureToday(store, listOf(edited), emptyMap(), now, Random(4))
+        val snap2 = KnowledgeCardCoordinator.ensureToday(store, listOf(edited), emptyMap(), now, Random(4))
         assertNotNull(snap2)
         assertNotEquals("失效快照应被替换", snap1.key, snap2!!.key)
     }
@@ -94,10 +95,10 @@ class DailySentenceCoordinatorTest {
     @Test
     fun `ensureToday 无文章或零候选返回 null`() {
         store.clear()
-        assertNull(DailySentenceCoordinator.ensureToday(store, emptyList(), emptyMap(), now, Random(1)))
+        assertNull(KnowledgeCardCoordinator.ensureToday(store, emptyList(), emptyMap(), now, Random(1)))
         // 全部句子不合格（纯标点 / 纯数字）→ 零候选空态
         assertNull(
-            DailySentenceCoordinator.ensureToday(
+            KnowledgeCardCoordinator.ensureToday(
                 store,
                 listOf(article(1, "。！？123"), article(2, "45678")),
                 emptyMap(),
@@ -120,11 +121,11 @@ class DailySentenceCoordinatorTest {
             k2 to state(due = now - 5 * day, lastReview = now - 10 * day),
         )
         val excluded = setOf(2L)
-        val snap = DailySentenceCoordinator.ensureToday(
+        val snap = KnowledgeCardCoordinator.ensureToday(
             store, listOf(a1, a2), states, now, Random(1), excludedArticleIds = excluded,
         )
         assertEquals(1L, snap?.articleId)
-        val queue = DailySentenceCoordinator.buildQueue(
+        val queue = KnowledgeCardCoordinator.buildQueue(
             store, listOf(a1, a2), states, now, excludedArticleIds = excluded,
         )
         assertTrue("暂停文章的句子不得从新句/到期句任一路径漏回队列", queue.none { it.articleId == 2L })
@@ -140,11 +141,11 @@ class DailySentenceCoordinatorTest {
         val a2 = article(2, text2)
         val a3 = article(3, text3)
         // 今日句直接落快照（避开抽句随机性，控制变量）
-        val date = DailySentenceCoordinator.dateKey(now)
+        val date = KnowledgeCardCoordinator.dateKey(now)
         val k3 = SentenceSelector.sentenceKey(3, text3)
         store.setTodayIfAbsent(
             date,
-            SentenceCardStore.Snapshot(date, k3, 3, text3, 0, text3.length, "文章3"),
+            KnowledgeCardStore.Snapshot(date, k3, 3, text3, 0, text3.length, "文章3"),
         )
         val k1 = SentenceSelector.sentenceKey(1, text1)
         val k2 = SentenceSelector.sentenceKey(2, text2)
@@ -154,7 +155,7 @@ class DailySentenceCoordinatorTest {
             k2 to state(due = now - 4 * day, lastReview = now - 9 * day), // 更逾期 → 排前
             kGone to state(due = now - 9 * day, lastReview = now - 30 * day),
         )
-        val queue = DailySentenceCoordinator.buildQueue(store, listOf(a1, a2, a3), states, now)
+        val queue = KnowledgeCardCoordinator.buildQueue(store, listOf(a1, a2, a3), states, now)
         assertEquals("今日 + 两个到期（解析失败项跳过）", 3, queue.size)
         assertTrue("今日句置顶", queue[0].isToday)
         assertEquals(k3, queue[0].key)
@@ -169,13 +170,13 @@ class DailySentenceCoordinatorTest {
         store.clear()
         // 一篇含 3 个合格句的文章：没有今日快照时，3 句应全部在队列里（不止 1 张卡）
         val a1 = article(1, "海内存知己，天涯若比邻。欲穷千里目，更上一层楼。春宵一刻值千金，花有清香月有阴。")
-        val queue = DailySentenceCoordinator.buildQueue(store, listOf(a1), emptyMap(), now)
+        val queue = KnowledgeCardCoordinator.buildQueue(store, listOf(a1), emptyMap(), now)
         assertEquals("全部合格新句都应入队", 3, queue.size)
         assertEquals("新句不带今日标记", 0, queue.count { it.isToday })
 
         // 已有今日快照（今日句也是新句）：今日句置顶，其余两句仍全部入队，不重复
-        DailySentenceCoordinator.ensureToday(store, listOf(a1), emptyMap(), now, Random(1))
-        val queue2 = DailySentenceCoordinator.buildQueue(store, listOf(a1), emptyMap(), now)
+        KnowledgeCardCoordinator.ensureToday(store, listOf(a1), emptyMap(), now, Random(1))
+        val queue2 = KnowledgeCardCoordinator.buildQueue(store, listOf(a1), emptyMap(), now)
         assertEquals(3, queue2.size)
         assertTrue("今日句置顶", queue2[0].isToday)
         assertEquals("今日句不重复出现", 1, queue2.count { it.isToday })
@@ -184,7 +185,7 @@ class DailySentenceCoordinatorTest {
         // 学过一句（有状态且未到期）：该句不再入队，剩两句
         val learned = queue2[1].key
         val states = mapOf(learned to state(due = now + 10 * day, lastReview = now))
-        val queue3 = DailySentenceCoordinator.buildQueue(store, listOf(a1), states, now)
+        val queue3 = KnowledgeCardCoordinator.buildQueue(store, listOf(a1), states, now)
         assertEquals("已学未到期的新句按 FSRS 间隔复习语义不入队", 2, queue3.size)
         assertTrue(queue3.none { it.key == learned })
     }
@@ -205,7 +206,7 @@ class DailySentenceCoordinatorTest {
             k1 to state(due = now + 5 * day, lastReview = now - 9 * day),
             k2 to state(due = now + 1 * day, lastReview = now - 2 * day),
         )
-        val queue = DailySentenceCoordinator.buildQueue(
+        val queue = KnowledgeCardCoordinator.buildQueue(
             store, listOf(a1, a2, a3), states, now, includeAllLearned = true,
         )
         assertEquals("未到期的已学句也要入队，新句接在后", 3, queue.size)
@@ -215,7 +216,7 @@ class DailySentenceCoordinatorTest {
         assertTrue("主动复习轮无今日句特殊位置", queue.none { it.isToday })
 
         // 对照组：日常模式不排未到期已学句（现只有未学新句）
-        val normal = DailySentenceCoordinator.buildQueue(store, listOf(a1, a2, a3), states, now)
+        val normal = KnowledgeCardCoordinator.buildQueue(store, listOf(a1, a2, a3), states, now)
         assertEquals("日常模式仅排新句", 1, normal.size)
         assertTrue(normal.none { it.key == k1 || it.key == k2 })
     }
@@ -226,15 +227,119 @@ class DailySentenceCoordinatorTest {
         val text = "海内存知己，天涯若比邻。"
         val a1 = article(1, text)
         val k1 = SentenceSelector.sentenceKey(1, text)
-        val date = DailySentenceCoordinator.dateKey(now)
+        val date = KnowledgeCardCoordinator.dateKey(now)
         store.setTodayIfAbsent(
             date,
-            SentenceCardStore.Snapshot(date, k1, 1, text, 0, text.length, "文章1"),
+            KnowledgeCardStore.Snapshot(date, k1, 1, text, 0, text.length, "文章1"),
         )
         val states = mapOf(k1 to state(due = now - day, lastReview = now - 3 * day))
-        val queue = DailySentenceCoordinator.buildQueue(store, listOf(a1), states, now)
+        val queue = KnowledgeCardCoordinator.buildQueue(store, listOf(a1), states, now)
         assertEquals("今日句同时到期时只出现一次", 1, queue.size)
         assertTrue(queue[0].isToday)
         assertEquals(k1, queue[0].key)
+    }
+
+    // ── 每日卡片与卡组一致性（配置 / 卡型 / 问答卡）──────────────────────────
+
+    private fun deck(
+        key: String,
+        question: String?,
+        answer: String,
+        kind: KnowledgeCardKind,
+    ) = KnowledgeCardCoordinator.DeckCard(key, question, answer, kind)
+
+    @Test
+    fun `ensureToday 配置文章只从配置抽卡并按卡型优先`() {
+        store.clear()
+        val text = "海内存知己，天涯若比邻。"
+        val a1 = article(1, text)
+        val builtinKey = SentenceSelector.sentenceKey(1, text)
+        val qaKey = "s:-1000000000001:custom"
+        val deck = mapOf(
+            1L to listOf(
+                deck(builtinKey, null, text, KnowledgeCardKind.SENTENCE),
+                deck(qaKey, "知己的下一句是什么？", "天涯若比邻。", KnowledgeCardKind.QA),
+            )
+        )
+
+        val qa = KnowledgeCardCoordinator.ensureToday(
+            store, listOf(a1), emptyMap(), now, Random(1),
+            configsByArticle = deck, preferredKind = KnowledgeCardKind.QA,
+        )
+        assertEquals(qaKey, qa?.key)
+        assertEquals(KnowledgeCardKind.QA, qa?.kind)
+        assertEquals("知己的下一句是什么？", qa?.question)
+        assertEquals("天涯若比邻。", qa?.text)
+
+        // 同日切换卡型：必须覆盖重抽，而不是继续返回另一卡型的旧快照。
+        val sentence = KnowledgeCardCoordinator.ensureToday(
+            store, listOf(a1), emptyMap(), now, Random(1),
+            configsByArticle = deck, preferredKind = KnowledgeCardKind.SENTENCE,
+        )
+        assertEquals(builtinKey, sentence?.key)
+        assertEquals(KnowledgeCardKind.SENTENCE, sentence?.kind)
+    }
+
+    @Test
+    fun `ensureToday 首选卡型无卡时回退另一种`() {
+        store.clear()
+        val qaKey = "s:-1000000000001:custom"
+        val a1 = article(1, "海内存知己，天涯若比邻。")
+        val deck = mapOf(
+            1L to listOf(deck(qaKey, "问题？", "答案", KnowledgeCardKind.QA))
+        )
+        val snap = KnowledgeCardCoordinator.ensureToday(
+            store, listOf(a1), emptyMap(), now, Random(1),
+            configsByArticle = deck, preferredKind = KnowledgeCardKind.SENTENCE,
+        )
+        assertEquals("首选卡型没有卡时应回退到另一种卡型", qaKey, snap?.key)
+        assertEquals(KnowledgeCardKind.QA, snap?.kind)
+    }
+
+    @Test
+    fun `ensureToday 配置内到期卡优先于新卡`() {
+        store.clear()
+        val dueKey = "s:-1000000000001:custom"
+        val newKey = "s:-1000000000002:custom"
+        val a1 = article(1, "海内存知己，天涯若比邻。")
+        val deck = mapOf(
+            1L to listOf(
+                deck(dueKey, "到期问题", "到期答案", KnowledgeCardKind.QA),
+                deck(newKey, "新问题", "新答案", KnowledgeCardKind.QA),
+            )
+        )
+        val states = mapOf(dueKey to state(due = now - day, lastReview = now - 5 * day))
+        val snap = KnowledgeCardCoordinator.ensureToday(
+            store, listOf(a1), states, now, Random(1),
+            configsByArticle = deck, preferredKind = KnowledgeCardKind.QA,
+        )
+        assertEquals(dueKey, snap?.key)
+    }
+
+    @Test
+    fun `buildQueue 今日问答卡置顶且带问题与答案`() {
+        store.clear()
+        val qaKey = "s:-1000000000001:custom"
+        val a1 = article(1, "这是一段足够长的正文，用于配置文章。")
+        val deck = mapOf(
+            1L to listOf(deck(qaKey, "问题？", "答案", KnowledgeCardKind.QA))
+        )
+        val date = KnowledgeCardCoordinator.dateKey(now)
+        store.setTodayIfAbsent(
+            date,
+            KnowledgeCardStore.Snapshot(
+                date, qaKey, 1, "答案", -1, -1, "文章1",
+                kind = KnowledgeCardKind.QA, question = "问题？",
+            ),
+        )
+        val queue = KnowledgeCardCoordinator.buildQueue(
+            store, listOf(a1), emptyMap(), now, deckCardsByArticle = deck,
+        )
+        assertEquals("今日问答卡不能被配置文章的过滤逻辑丢掉", 1, queue.size)
+        assertTrue(queue[0].isToday)
+        assertEquals(qaKey, queue[0].key)
+        assertEquals(KnowledgeCardKind.QA, queue[0].kind)
+        assertEquals("问题？", queue[0].question)
+        assertEquals("答案", queue[0].text)
     }
 }

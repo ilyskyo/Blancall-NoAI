@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.home
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,9 +59,11 @@ import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.heroElement
 import com.ilyskyo.blancall.ui.common.pressClick
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneId
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 「待复习」清单页：首页那张卡点开的全量列表。
@@ -79,11 +84,23 @@ fun DueListScreen(navController: NavController) {
         ArticleRepository.getInstance(context.filesDir.resolve("articles.json").absolutePath)
     }
     val articles by articleRepo.allArticles.collectAsState(initial = emptyList())
+    // 文章库异步读盘：首帧空表不能当成「没有任何到期内容」
+    val articlesReady = rememberDataReady(
+        load = { articleRepo.awaitLoaded() },
+        hasStoredData = { articleRepo.loadedSnapshot().isNotEmpty() },
+        hasObservedData = { articles.isNotEmpty() },
+    )
     // 旧版/CSV 回灌只有记录、没有 FSRS 状态的文章同样算「练过」
     val recordRepo = remember {
         RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath)
     }
     val allRecords by recordRepo.records.collectAsState()
+    // 记录库异步读盘：判断「练过没有」不能只看首帧空表
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
     val recordsByArticle = remember(allRecords) {
         allRecords.filter { it.articleId > 0L }.groupBy { it.articleId }
     }
@@ -94,6 +111,7 @@ fun DueListScreen(navController: NavController) {
     var sentenceStates by remember { mutableStateOf(fsrsStore.allSentenceStates()) }
     var pauses by remember { mutableStateOf(fsrsStore.pausedArticles()) }
     var enrolled by remember { mutableStateOf(fsrsStore.enrolledArticles()) }
+    var fsrsReady by remember { mutableStateOf(false) }
     val fsrsRevision by fsrsStore.revision.collectAsState()
     LaunchedEffect(fsrsRevision) {
         fsrsStore.awaitLoaded()
@@ -101,6 +119,7 @@ fun DueListScreen(navController: NavController) {
         sentenceStates = fsrsStore.allSentenceStates()
         pauses = fsrsStore.pausedArticles()
         enrolled = fsrsStore.enrolledArticles()
+        fsrsReady = true
     }
 
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -144,6 +163,8 @@ fun DueListScreen(navController: NavController) {
     val dueToday = remember(dueItems, today) {
         dueItems.filter { DayBucket.localDate(it.due, zone) == today }
     }
+    // 三路数据就绪前不渲染清单：空表只是初值，会先闪一屏「没有任何到期内容」
+    val dataReady = articlesReady && recordsReady && fsrsReady
 
     Box(
         modifier = Modifier
@@ -166,13 +187,20 @@ fun DueListScreen(navController: NavController) {
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.due_list_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    modifier = Modifier.weight(1f)
                 )
             }
 
+            if (!dataReady) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -237,6 +265,7 @@ fun DueListScreen(navController: NavController) {
                     navController = navController,
                 )
             }
+            }
         }
     }
 }
@@ -276,7 +305,7 @@ private fun LazyListScope.dueSection(
         DueListRow(
             title = row.article.title,
             practiced = row.practiced,
-            onClick = { navController.navigate("practice/${row.article.id}?mode=SENTENCE") },
+            onClick = { navController.navigate(AppRoutes.practice(row.article.id, mode = "SENTENCE")) },
         )
     }
 }

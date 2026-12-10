@@ -4,6 +4,7 @@
 package com.ilyskyo.blancall.ui.tag
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +50,7 @@ import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
 import com.ilyskyo.blancall.ui.common.TagChipUi
 import com.ilyskyo.blancall.ui.common.TagDot
 import com.ilyskyo.blancall.ui.common.pressClick
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,9 +74,12 @@ fun TagSelectionSheet(
     val store = remember { TagStore.getInstance(context.filesDir) }
     val data by store.data.collectAsState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { store.snapshot() }
-    }
+    // 标签库异步读盘：首帧空表只是初值，不能显示「还没有标签」
+    val tagsReady = rememberDataReady(
+        load = { withContext(Dispatchers.IO) { store.snapshot() } },
+        hasStoredData = { store.data.value.tags.isNotEmpty() },
+        hasObservedData = { data.tags.isNotEmpty() },
+    )
 
     var selected by rememberSaveable(
         stateSaver = listSaver<Set<Long>, Long>(
@@ -111,7 +118,14 @@ fun TagSelectionSheet(
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                if (data.tags.isEmpty()) {
+                if (!tagsReady) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    }
+                } else if (data.tags.isEmpty()) {
                     Text(
                         stringResource(R.string.no_tags_yet),
                         style = MaterialTheme.typography.bodySmall,

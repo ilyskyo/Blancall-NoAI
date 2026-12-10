@@ -69,6 +69,30 @@ import java.io.File
     }
 
     /**
+     * 评级解析的纯函数版本：供练习页与问答默写共用同一套口径。
+     *
+     * @param useSimilarityRating 跟随 `AppPrefs.useSimilarityRating`（默认按相似度）
+     * @param strongHinted 本次是否发生过强提示自动填入；是则最高 HARD
+     */
+    internal fun ratingFor(
+        similarity: Float,
+        accuracy: Float,
+        useSimilarityRating: Boolean,
+        strongHinted: Boolean,
+    ): FsrsEngine.Rating {
+        val raw = if (useSimilarityRating) {
+            FsrsEngine.gradeFromSimilarity(similarity)
+        } else {
+            FsrsEngine.ratingFromAccuracy(accuracy)
+        }
+        return if (strongHinted && raw.value > FsrsEngine.Rating.HARD.value) {
+            FsrsEngine.Rating.HARD
+        } else {
+            raw
+        }
+    }
+
+    /**
      * 评级解析：默认按默写相似度→四档（FSRS-6 产品语义）；
      * 回退开关开启旧行为时按正确率→四档。
      *
@@ -76,22 +100,15 @@ import java.io.File
      * 判分仍算它对（用户看到的确实是正确答案），但记忆状态不能被提示喂出来 ——
      * 否则等 20 秒让系统填满就能拿 EASY 与最长间隔。
      */
-    internal fun PracticeViewModel.resolveRating(similarity: Float, accuracy: Float): FsrsEngine.Rating {
-        val raw = if (AppPrefs.useSimilarityRating) {
-            FsrsEngine.gradeFromSimilarity(similarity)
-        } else {
-            FsrsEngine.ratingFromAccuracy(accuracy)
-        }
-        // 反向默写的强提示没有「空序号」可记（整段输入），但同样不能把提示喂出来的字
-        // 算成 EASY：_strongHintCount 在任何模式只要发生过强填就 > 0，统一封顶。
-        return if ((strongHintedBlanks.isNotEmpty() || _strongHintCount.value > 0) &&
-            raw.value > FsrsEngine.Rating.HARD.value
-        ) {
-            FsrsEngine.Rating.HARD
-        } else {
-            raw
-        }
-    }
+    internal fun PracticeViewModel.resolveRating(similarity: Float, accuracy: Float): FsrsEngine.Rating =
+        ratingFor(
+            similarity = similarity,
+            accuracy = accuracy,
+            useSimilarityRating = AppPrefs.useSimilarityRating,
+            // 反向默写的强提示没有「空序号」可记（整段输入），但同样不能把提示喂出来的字
+            // 算成 EASY：_strongHintCount 在任何模式只要发生过强填就 > 0，统一封顶。
+            strongHinted = strongHintedBlanks.isNotEmpty() || _strongHintCount.value > 0,
+        )
 
     /**
      * 逐句写回句子级 FSRS 状态（键 = `s:<articleId>:<hash16>`，与每日一句同一命名空间）。
@@ -107,43 +124,75 @@ import java.io.File
     ) {
         if (ratings.isEmpty()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try {
-                    val store = FsrsStateStore.getInstance(
-                        getApplication<Application>().filesDir.resolve("fsrs_state.json").absolutePath
-                    )
-                    store.awaitLoaded()
-                    val now = System.currentTimeMillis()
-                    // 「读旧值 + 计算 + 写回」必须在 store 的同一把锁里完成：
-                    // 先逐句 get、再统一 save 会让并发提交互相覆盖，reviewCount 少推进一次。
-                    val transitions = store.updateSentences(
-                        ratings.mapValues { (_, rating) ->
-                            { previous: FsrsEngine.CardState -> FsrsEngine.review(previous, rating, now) }
-                        }
-                    )
-                    if (transitions.isEmpty()) return@withContext
-                    val events = transitions.map { transition ->
-                        ReviewLogStore.ReviewEvent(
-                            key = transition.key,
-                            ts = now,
-                            rating = ratings.getValue(transition.key).value,
-                            elapsedMs = if (transition.previous.lastReview > 0) {
-                                now - transition.previous.lastReview
-                            } else {
-                                0L
-                            },
-                            state = transition.next,
-                            source = source,
-                            recordId = recordId
-                        )
-                    }
-                    ReviewLogStore.appendAll(reviewLogFile(), events)
-                } catch (_: Exception) {
-                    /* 句子级状态写失败不影响本次练习结果 */
-                }
-            }
+            val store = FsrsStateStore.getInstance(
+                getApplication<Application>().filesDir.resolve("fsrs_state.json").absolutePath
+            )
+            applySentenceRatings(
+                store = store,
+                reviewLogFile = reviewLogFile(),
+                ratings = ratings,
+                source = source,
+                recordId = recordId,
+            )
         }
     }
+
+/**
+ * 批量写回句子级 FSRS 状态 + 复习日志（不依赖 ViewModel 接收者）。
+ *
+ * 问答默写与四种挖空练习共用这一份实现：同一把 store 锁内完成「读旧值 + review + 写回」，
+ * 再一次性追加复习事件；任何失败只吞掉，不影响调用方的练习结果展示。
+ */
+internal suspend fun applySentenceRatings(
+    store: FsrsStateStore,
+    reviewLogFile: File,
+    ratings: Map<String, FsrsEngine.Rating>,
+    source: ReviewSource,
+    recordId: Long,
+    /**
+     * 是否把本次评级写进 `lastRating`（句子卡回看时会高亮上次所选）。
+     * 挖空练习不写（它不知道用户"自评"了什么）；问答默写要写，因为它与句子卡共用同一张卡。
+     */
+    markLastRating: Boolean = false,
+) {
+    if (ratings.isEmpty()) return
+    withContext(Dispatchers.IO) {
+        try {
+            store.awaitLoaded()
+            val now = System.currentTimeMillis()
+            // 「读旧值 + 计算 + 写回」必须在 store 的同一把锁里完成：
+            // 先逐句 get、再统一 save 会让并发提交互相覆盖，reviewCount 少推进一次。
+            val transitions = store.updateSentences(
+                ratings.mapValues { (_, rating) ->
+                    { previous: FsrsEngine.CardState ->
+                        FsrsEngine.review(previous, rating, now).let { next ->
+                            if (markLastRating) next.copy(lastRating = rating.name) else next
+                        }
+                    }
+                }
+            )
+            if (transitions.isEmpty()) return@withContext
+            val events = transitions.map { transition ->
+                ReviewLogStore.ReviewEvent(
+                    key = transition.key,
+                    ts = now,
+                    rating = ratings.getValue(transition.key).value,
+                    elapsedMs = if (transition.previous.lastReview > 0) {
+                        now - transition.previous.lastReview
+                    } else {
+                        0L
+                    },
+                    state = transition.next,
+                    source = source,
+                    recordId = recordId
+                )
+            }
+            ReviewLogStore.appendAll(reviewLogFile, events)
+        } catch (_: Exception) {
+            /* 句子级状态写失败不影响本次练习结果 */
+        }
+    }
+}
 
 /** 练习事件日志文件（B3-4）：filesDir 根，命名与 [ReviewLogStore] 同源 */
 private fun PracticeViewModel.reviewLogFile(): File =

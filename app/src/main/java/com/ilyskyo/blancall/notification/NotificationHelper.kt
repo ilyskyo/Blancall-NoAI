@@ -51,7 +51,7 @@ object NotificationHelper {
     /** 深链 action 字符串（与 MainActivity.handleNotificationIntent 的映射约定，见交付报告） */
     const val NAV_HOME = "home"
     const val NAV_PRACTICE = "practice"
-    const val NAV_SENTENCE_CARDS = "sentence_cards"
+    const val NAV_KNOWLEDGE_CARDS = "knowledge_cards"
 
     /** 练习进行中通知：回到上次作答现场（resume=true），不是重新开始一篇 */
     const val NAV_RESUME_PRACTICE = "resume_practice"
@@ -155,7 +155,7 @@ object NotificationHelper {
                     )
                 }
                 // 有具体文章就直接进练习；只有句子到期时去句子卡
-                navAction = if (item.articleId > 0) NAV_PRACTICE else NAV_SENTENCE_CARDS
+                navAction = if (item.articleId > 0) NAV_PRACTICE else NAV_KNOWLEDGE_CARDS
                 articleId = item.articleId
             }
 
@@ -213,10 +213,10 @@ object NotificationHelper {
                 articleId = item.articleId
             }
 
-            ReminderReason.SentenceCardDue -> {
-                title = context.getString(R.string.notif_sentence_card_title)
-                body = context.getString(R.string.notif_sentence_card_body)
-                navAction = NAV_SENTENCE_CARDS
+            ReminderReason.KnowledgeCardDue -> {
+                title = context.getString(R.string.notif_knowledge_card_title)
+                body = context.getString(R.string.notif_knowledge_card_body)
+                navAction = NAV_KNOWLEDGE_CARDS
                 articleId = -1L
             }
 
@@ -239,7 +239,7 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 
         // 「开始」只做开始，不做「跳过」：跳过要写调度状态（今天不练这篇），
-        // 语义影响远大于一个按钮的收益。只有已经指向具体内容（文章/句子卡）时才挂
+        // 语义影响远大于一个按钮的收益。只有已经指向具体内容（文章/知识卡片）时才挂
         // ——首页类提醒没有明确的第一件，挂上去只会多一次无效点击。
         if (navAction != NAV_HOME) {
             // 动作词必须跟提醒语义一致：继续练习 / 开始学习 / 开始复习 / 查看任务
@@ -249,7 +249,7 @@ object NotificationHelper {
                 ReminderReason.PracticeAccuracy -> R.string.go_practice
                 ReminderReason.TaskDueSoon, ReminderReason.ForgettingSoon ->
                     R.string.notif_action_view_task
-                ReminderReason.SentenceCardDue -> R.string.notif_action_sentence
+                ReminderReason.KnowledgeCardDue -> R.string.notif_action_knowledge_card
                 else -> R.string.notif_action_start
             }
             builder.addAction(

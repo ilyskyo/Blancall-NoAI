@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +72,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 可插拔内容包：导入用户自己的 zip，浏览篇目，一键全部导入为文章。
@@ -86,6 +89,8 @@ fun ContentPackScreen(navController: NavController) {
         ArticleRepository.getInstance(context.filesDir.resolve("articles.json").absolutePath)
     }
     var packs by remember { mutableStateOf<List<ContentPackStore.PackMeta>>(emptyList()) }
+    // 首帧 packs 必为空，但数据是异步从磁盘读的：loading 期间不渲染空态
+    var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<ContentPackStore.Reason?>(null) }
     // 批量导入面板：当前选中的内容包 / 候选项 / 导入中
@@ -102,6 +107,7 @@ fun ContentPackScreen(navController: NavController) {
     fun refresh() {
         scope.launch {
             packs = withContext(Dispatchers.IO) { store.listPacks() }
+            loading = false
         }
     }
     LaunchedEffect(Unit) { refresh() }
@@ -143,7 +149,7 @@ fun ContentPackScreen(navController: NavController) {
         }
     }
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
         AmbientBackground()
         Column(
             modifier = Modifier
@@ -162,10 +168,8 @@ fun ContentPackScreen(navController: NavController) {
                     modifier = Modifier.align(Alignment.Top),
                 )
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.content_pack_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f)
                 )
                 GlassButton(
@@ -210,7 +214,7 @@ fun ContentPackScreen(navController: NavController) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().nestedScroll(navBarConn),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)
                 ) {
                     items(packs, key = { it.id }) { pack ->
                         val isExpanded = pack.id in expanded
@@ -331,7 +335,11 @@ fun ContentPackScreen(navController: NavController) {
                 }
             }
         }
-        if (packs.isEmpty()) {
+        if (loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(28.dp))
+            }
+        } else if (packs.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(

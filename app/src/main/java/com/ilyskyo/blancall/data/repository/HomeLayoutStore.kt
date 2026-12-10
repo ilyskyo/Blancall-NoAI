@@ -18,7 +18,7 @@ import java.io.File
  * - **pinned**：左上角大头针。固定的卡片在重排（新增/拖拽其他卡）时保持其槽位不被移动
  *
  * 卡片 id 约定：
- * - 系统卡：`"due"` / `"continue"` / `"recent"` / `"sentence"`（内容由系统提供，可删除后重新添加）
+ * - 系统卡：`"due"` / `"continue"` / `"recent"` / `"knowledge"`（内容由系统提供，可删除后重新添加）
  * - 入口卡：`"add"`（添加文章）
  * - 文章卡：`"article:<articleId>"`（单独把某一篇文章放成一张卡，refId = 文章 id）
  * - 自定义卡：`"cloze:<articleId>:<configId>"` / `"mask:<articleId>:<configId>"`（关联用户的自定义挖空/遮挡配置；
@@ -66,10 +66,11 @@ class HomeLayoutStore private constructor(private val file: File) {
         ARTICLE,
 
         /**
-         * 句子卡片（每日一句）：每天自动抽一个完整句子展示，点入大卡片做句子级 FSRS 复习。
+         * 知识卡片（每日一张）：按当前卡型展示一张句子卡片或问答卡片，
+         * 点入大卡片做卡片级 FSRS 复习。
          * 内容由系统提供（无 refId），与其它系统卡一样可删除后从「添加卡片」重新加回。
          */
-        SENTENCE
+        KNOWLEDGE_CARD
     }
 
     /** 一张首页卡片 */
@@ -219,8 +220,11 @@ class HomeLayoutStore private constructor(private val file: File) {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("id", "").ifBlank { continue }
+                .let { if (it == LEGACY_CARD_ID_SENTENCE) CARD_ID_KNOWLEDGE_CARD else it }
             if (!seen.add(id)) continue  // 去重：同一张卡只允许出现一次
-            val type = runCatching { CardType.valueOf(o.optString("type", "")) }.getOrNull() ?: continue
+            val rawType = o.optString("type", "")
+            val typeName = if (rawType == LEGACY_TYPE_SENTENCE) CardType.KNOWLEDGE_CARD.name else rawType
+            val type = runCatching { CardType.valueOf(typeName) }.getOrNull() ?: continue
             out.add(
                 Card(
                     id = id,
@@ -278,7 +282,11 @@ class HomeLayoutStore private constructor(private val file: File) {
         const val CARD_ID_ADD = "add"
         const val CARD_ID_STATS = "stats"
         const val CARD_ID_GLOBAL_STATS = "global_stats"
-        const val CARD_ID_SENTENCE = "sentence"
+        const val CARD_ID_KNOWLEDGE_CARD = "knowledge"
+
+        /** 旧版（未发布）布局里的句子卡片 id / 类型名：读盘时就地迁移，避免用户丢卡。 */
+        private const val LEGACY_CARD_ID_SENTENCE = "sentence"
+        private const val LEGACY_TYPE_SENTENCE = "SENTENCE"
 
         /** 自定义卡 id：含文章 id（配置 id 仅文章内自增，不带文章 id 会跨文章遮蔽/串篇） */
         fun clozeCardId(articleId: Long, configId: Long) = "cloze:$articleId:$configId"
@@ -293,12 +301,12 @@ class HomeLayoutStore private constructor(private val file: File) {
                 instance ?: HomeLayoutStore(File(filesDir, "home_layout.json")).also { instance = it }
             }
 
-        /** 首次使用的默认布局：待复习 + 继续做 + 最近文章 + 句子卡片 + 添加文章入口 */
+        /** 首次使用的默认布局：待复习 + 继续做 + 最近文章 + 知识卡片 + 添加文章入口 */
         fun defaultCards(): List<Card> = listOf(
             Card(CARD_ID_DUE, CardType.DUE),
             Card(CARD_ID_CONTINUE, CardType.CONTINUE),
             Card(CARD_ID_RECENT, CardType.RECENT),
-            Card(CARD_ID_SENTENCE, CardType.SENTENCE),
+            Card(CARD_ID_KNOWLEDGE_CARD, CardType.KNOWLEDGE_CARD),
             Card(CARD_ID_ADD, CardType.ADD_ARTICLE)
         )
     }

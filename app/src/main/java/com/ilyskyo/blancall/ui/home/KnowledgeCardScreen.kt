@@ -1,7 +1,9 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.home
+
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import com.ilyskyo.blancall.ui.common.StateSwap
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
@@ -42,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -55,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,14 +83,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.algorithm.SentenceCloze
+import com.ilyskyo.blancall.algorithm.SentenceSelector
 import com.ilyskyo.blancall.algorithm.TagOps
 import com.ilyskyo.blancall.data.model.Article
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
 import com.ilyskyo.blancall.data.model.TagData
-import com.ilyskyo.blancall.data.repository.DailySentenceCoordinator
+import com.ilyskyo.blancall.data.repository.ArticleRepository
+import com.ilyskyo.blancall.data.repository.KnowledgeCardCoordinator
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.ReviewLogStore
 import com.ilyskyo.blancall.data.repository.ReviewSource
-import com.ilyskyo.blancall.data.repository.SentenceCardStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardSession
+import com.ilyskyo.blancall.data.repository.KnowledgeCardStore
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
@@ -115,15 +124,17 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 「句子卡片」大卡片界面（华为堆叠卡片形态的应用内复刻）。
  *
- * - 队列 = 今日句置顶 + 全部到期句 + **全部未学过的新句**（[DailySentenceCoordinator.buildQueue]），
+ * - 队列 = 今日句置顶 + 全部到期句 + **全部未学过的新句**（[KnowledgeCardCoordinator.buildQueue]），
  *   一次加载不重排：记完一个还有下一个，直到全部记完（新文章/首次使用不会只有 1 张卡）；
  *   范围由筛选（标签）限定；
  * - 手势：上滑 = 下一张（不评级），下滑 = 回看上一张（已评只读盖章），不足阈值回弹；
@@ -134,32 +145,71 @@ import androidx.compose.ui.res.stringResource
  *   可对任意一张重复评级），「结束复习」回到日常间隔复习；完成页另有「再复习一轮」入口；
  * - 评级只更新本地状态用于展示，落盘在 IO 线程，失败不影响继续记忆。
  *
- * 视图组件见 [SentenceCardViews]（卡片脸/按钮/空态/完成页）；文案与时间口径见 [SentenceCardTexts]。
+ * 视图组件见 [KnowledgeCardViews]（卡片脸/按钮/空态/完成页）；文案与时间口径见 [KnowledgeCardTexts]。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SentenceCardScreen(
+fun KnowledgeCardScreen(
     navController: NavController,
     queueLimit: Int = 0,
     scopeArticleId: Long = -1L,
     scopeTagId: Long = -1L,
+    focusKey: String = "",
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val articleViewModel: ArticleViewModel = viewModel()
     val articles by articleViewModel.articles.collectAsState()
+    // 文章库异步读盘：就绪前 articles 恒为空，不能把它当成真实空态 —— 否则会先闪一屏
+    // 「今天没有可记的句子」，再溶成真实卡组。VM 的 stateIn 首帧同样是空列表，所以先用
+    // 存储快照区分「库真的为空」与「UI 还没收到列表」，只有后者才等列表到货。
+    val articleRepository = remember {
+        ArticleRepository.getInstance(context.filesDir.resolve("articles.json").absolutePath)
+    }
+    var articlesReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        articleRepository.awaitLoaded()
+        val stored = runCatching { articleRepository.allArticles.first() }.getOrDefault(emptyList())
+        if (stored.isNotEmpty()) snapshotFlow { articles }.first { it.isNotEmpty() }
+        articlesReady = true
+    }
     val fsrsStore = remember {
         FsrsStateStore.getInstance(context.filesDir.resolve("fsrs_state.json").absolutePath)
     }
-    val sentenceStore = remember { SentenceCardStore.getInstance(context.filesDir) }
+    val knowledgeCardStore = remember { KnowledgeCardStore.getInstance(context.filesDir) }
+    val configStore = remember { KnowledgeCardConfigStore.getInstance(context.filesDir) }
+    // 每篇文章的「当前配置」。配置决定这篇文章练哪些卡；空表 = 全部按自动抽句。
+    var selectedConfigs by remember {
+        mutableStateOf<Map<Long, KnowledgeCardConfigStore.Config>>(emptyMap())
+    }
+    var configRevision by remember { mutableIntStateOf(0) }
+    // 卡型：问答卡片 / 句子卡片。持久化；切换后只重建队列，不修改任何存储。
+    val persistedKind by AppPrefs.knowledgeCardKindFlow.collectAsState()
+    var selectedKind by rememberSaveable { mutableStateOf(persistedKind) }
+    var sentenceCardCount by remember { mutableIntStateOf(0) }
+    var qaCardCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(persistedKind) {
+        // 设置页/其它入口改了卡型时跟随；页面内切换走 switchKind() 立即生效。
+        selectedKind = persistedKind
+    }
+
+    // 从配置管理页返回时重新读取当前配置：配置改了，队列必须按新的卡组重建。
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) configRevision++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // ── 抽句范围筛选（AppPrefs 持久化）：标签 + 文章两个维度，空 = 该维度不限 ──
     val tagStore = remember { TagStore.getInstance(context.filesDir) }
     val tagData by tagStore.data.collectAsState()
     // 首次进入 priming：IO 读盘 → 发布 StateFlow
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { tagStore.snapshot() } }
-    val rawSentenceFilter by AppPrefs.sentenceTagFilterFlow.collectAsState()
-    val rawArticleFilter by AppPrefs.sentenceArticleFilterFlow.collectAsState()
+    val rawSentenceFilter by AppPrefs.knowledgeCardTagFilterFlow.collectAsState()
+    val rawArticleFilter by AppPrefs.knowledgeCardArticleFilterFlow.collectAsState()
     // 来源限定（文章详情页 / 任务详情 / 标签主页进入）：本次会话生效，不改写全局筛选。
     // 用 X 清除后回到全局筛选，避免「从一篇文章进来后，首页句子卡永远只剩这篇」。
     var activeScopeArticle by rememberSaveable(scopeArticleId) {
@@ -199,9 +249,9 @@ fun SentenceCardScreen(
         validScopeTag?.let { id -> tagData.tags.firstOrNull { it.id == id }?.name }.orEmpty()
     }
     val scopeLabel = when {
-        validScopeArticle != null -> stringResource(com.ilyskyo.blancall.R.string.sentence_scope_this_article)
+        validScopeArticle != null -> stringResource(com.ilyskyo.blancall.R.string.knowledge_card_scope_this_article)
         validScopeTag != null -> stringResource(
-            com.ilyskyo.blancall.R.string.sentence_scope_this_tag,
+            com.ilyskyo.blancall.R.string.knowledge_card_scope_this_tag,
             scopeTagName,
         )
         else -> ""
@@ -237,7 +287,7 @@ fun SentenceCardScreen(
     }
 
     // 队列（一次加载）；评级态 = states 快照 + 是否今天已评（从状态重 derive，旋转后可恢复）
-    var queue by remember { mutableStateOf<List<DailySentenceCoordinator.QueueItem>?>(null) }
+    var queue by remember { mutableStateOf<List<KnowledgeCardCoordinator.QueueItem>?>(null) }
     var states by remember { mutableStateOf<Map<String, FsrsEngine.CardState>>(emptyMap()) }
     var currentIndex by rememberSaveable { mutableIntStateOf(0) }
     var positioned by rememberSaveable { mutableStateOf(false) }
@@ -256,11 +306,25 @@ fun SentenceCardScreen(
         currentIndex = 0
         queue = null
     }
+
+    /**
+     * 切换卡型：只重建队列，不修改任何卡片数据。
+     * 空卡型不自动跳回另一种 —— 让用户看到明确的空态和“去配置添加”的入口，
+     * 比“点了问答卡片却毫无变化”更容易理解。
+     */
+    fun switchKind(kind: KnowledgeCardKind) {
+        if (kind == selectedKind) return
+        selectedKind = kind
+        AppPrefs.knowledgeCardKind = kind
+        positioned = false
+        currentIndex = 0
+        queue = null
+    }
     /**
      * 回忆面是否已揭晓（Anki 的 Show Answer）。键含 [currentIndex] 与 [reviewRound]：
      * 换卡 / 重排队即归位到「未揭晓」—— 否则上一张的揭晓状态会被下一张继承，直接漏答案。
      */
-    var revealed by rememberSaveable(currentIndex, reviewRound) { mutableStateOf(false) }
+    var revealed by rememberSaveable(currentIndex, reviewRound, selectedKind) { mutableStateOf(false) }
     // 本次会话评级记录（完成页分布用；rememberSaveable 仅用于旋转恢复，不落盘）
     val sessionRatings = rememberSaveable(saver = SessionRatingsSaver) {
         mutableStateMapOf<String, FsrsEngine.Rating>()
@@ -268,32 +332,73 @@ fun SentenceCardScreen(
 
     LaunchedEffect(
         activeSentencePool, reviewRound, pausedArticleIds, queueLimit,
-        activeScopeArticle, activeScopeTag,
+        activeScopeArticle, activeScopeTag, configRevision, articlesReady, selectedKind, focusKey,
     ) {
-        if (activeSentencePool.isEmpty()) {
-            // 全部文章都被暂停（或筛选后为空）：给空态，而不是一直停在加载圈
-            states = emptyMap()
-            queue = emptyList()
-            return@LaunchedEffect
-        }
+        // 文章库还没读完：此时池必为空，不能据此判定「没有可背的卡」
+        if (!articlesReady) return@LaunchedEffect
         fsrsStore.awaitLoaded()
         val allLearned = reviewAll
-        val (loadedStates, loadedQueue) = withContext(Dispatchers.IO) {
+        // 先读每篇文章的当前配置：有配置的文章只从配置取卡，今日卡抽取也要用同一份卡组。
+        val activeConfigs = withContext(Dispatchers.IO) { configStore.selectedConfigs() }
+        selectedConfigs = activeConfigs
+        val configView = KnowledgeCardSession.configsOf(activeConfigs)
+        val deckCardsByArticle = configView.deckCardsByArticle
+        // 首页每日卡按全局范围抽取，可能落在当前标签/文章筛选之外。
+        // 带 focus 进入时把它的文章来源临时并入本轮队列，保证「点哪张就打开哪张」。
+        val focusArticleId = focusKey.takeIf { it.isNotBlank() }?.let { key ->
+            configView.cardArticleIds[key] ?: SentenceSelector.articleIdOf(key)
+        }
+        val focusArticle = focusArticleId?.let { id ->
+            articles.firstOrNull { it.id == id && it.id !in pausedArticleIds }
+        }
+        val queuePool = if (focusArticle != null && activeSentencePool.none { it.id == focusArticle.id }) {
+            activeSentencePool + focusArticle
+        } else {
+            activeSentencePool
+        }
+        if (queuePool.isEmpty()) {
+            // 没有文章，或筛选后为空：给空态，而不是一直停在加载圈
+            states = emptyMap()
+            queue = emptyList()
+            sentenceCardCount = 0
+            qaCardCount = 0
+            return@LaunchedEffect
+        }
+        val (loadedStates, built) = withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val s = fsrsStore.allSentenceStates()
-            // 直接开屏兜底：确保今日句已抽（通常从首页进入时已抽过，此处幂等）
-            DailySentenceCoordinator.ensureToday(
-                sentenceStore, activeSentencePool, s, now,
+            // 每日卡是全局口径：这里用「全部未暂停文章」而不是本次筛选池，
+            // 否则用标签/文章筛选打开一次卡片页，就会把首页那张每日卡改掉。
+            KnowledgeCardCoordinator.ensureToday(
+                knowledgeCardStore,
+                articles.filterNot { it.id in pausedArticleIds },
+                s, now,
                 excludedArticleIds = pausedArticleIds,
+                configsByArticle = deckCardsByArticle,
+                preferredKind = selectedKind,
             )
-            val built = DailySentenceCoordinator.buildQueue(
-                sentenceStore, activeSentencePool, s, now, includeAllLearned = allLearned,
+            val all = KnowledgeCardCoordinator.buildQueue(
+                knowledgeCardStore, queuePool, s, now, includeAllLearned = allLearned,
                 excludedArticleIds = pausedArticleIds,
+                deckCardsByArticle = deckCardsByArticle,
             )
-            // 时长预算入口承诺的是「本次 N 句」：截断整条队列（今日句与到期句在前）；
-            // 用户点「复习全部」时 allLearned = true，不受该上限约束。
-            s to if (allLearned || queueLimit <= 0) built else built.take(queueLimit)
+            s to all
         }
+        // 计数基于完整队列（今日句/到期/新句），供“卡型”开关展示；过滤只影响本次可见队列。
+        sentenceCardCount = built.count { it.kind == KnowledgeCardKind.SENTENCE }
+        qaCardCount = built.count { it.kind == KnowledgeCardKind.QA }
+        // 从首页每日卡片点入：目标卡若属于另一种卡型（首页按偏好回退），先切到该卡型，
+        // 保证「点哪张就打开哪张」；否则它会被卡型过滤掉，用户只看到空态。
+        val focusItem = focusKey.takeIf { it.isNotBlank() }
+            ?.let { key -> built.firstOrNull { it.key == key } }
+        if (focusItem != null && focusItem.kind != selectedKind) {
+            selectedKind = focusItem.kind
+            AppPrefs.knowledgeCardKind = focusItem.kind
+        }
+        val filtered = built.filter { it.kind == selectedKind }
+        // 时长预算入口承诺的是「本次 N 张」：截断过滤后的队列；
+        // 用户点「复习全部」时 allLearned = true，不受该上限约束。
+        val loadedQueue = if (allLearned || queueLimit <= 0) filtered else filtered.take(queueLimit)
         states = loadedStates
         queue = loadedQueue
         if (allLearned) {
@@ -302,11 +407,19 @@ fun SentenceCardScreen(
             currentIndex = 0
         } else if (!positioned) {
             positioned = true
-            // 打开即定位到第一个未评（今日句已评则跳到下一张；全部已评 → 完成页）
-            val firstUnrated = loadedQueue.indexOfFirst { item ->
-                !isRatedToday(loadedStates[item.key], System.currentTimeMillis())
+            // 首页每日卡片带 focus 进入：直接定位到那一张，哪怕它今天已经评过。
+            val focusIndex = if (focusKey.isNotBlank()) {
+                loadedQueue.indexOfFirst { it.key == focusKey }
+            } else -1
+            if (focusIndex >= 0) {
+                currentIndex = focusIndex
+            } else {
+                // 打开即定位到第一个未评（今日句已评则跳到下一张；全部已评 → 完成页）
+                val firstUnrated = loadedQueue.indexOfFirst { item ->
+                    !isRatedToday(loadedStates[item.key], System.currentTimeMillis())
+                }
+                currentIndex = if (firstUnrated >= 0) firstUnrated else loadedQueue.size
             }
-            currentIndex = if (firstUnrated >= 0) firstUnrated else loadedQueue.size
         }
     }
 
@@ -337,7 +450,7 @@ fun SentenceCardScreen(
     // 点按是「确认」：索引当场提交，飞走的是**旧卡的一份独立副本**（画在最上层）。
     // 拖动的索引必须等动画播完才提交（否则按住就等于翻页），两条路径不能共用一份位移。
     val exitOffset = remember { Animatable(0f) }
-    var exitItem by remember { mutableStateOf<DailySentenceCoordinator.QueueItem?>(null) }
+    var exitItem by remember { mutableStateOf<KnowledgeCardCoordinator.QueueItem?>(null) }
     /** 第几次点按离场：被下一次点击顶掉时，旧协程不许把新的离场层撤掉。 */
     var exitToken by remember { mutableIntStateOf(0) }
 
@@ -408,7 +521,7 @@ fun SentenceCardScreen(
      * （`sentenceTapExitSpeed`）—— 关掉时连副本都不画，索引照旧这一帧提交，
      * 观感就是「按一下就换了一张」。手势那条路（[advance]）不受这两个开关影响。
      */
-    fun rate(item: DailySentenceCoordinator.QueueItem, rating: FsrsEngine.Rating) {
+    fun rate(item: KnowledgeCardCoordinator.QueueItem, rating: FsrsEngine.Rating) {
         val items = queue ?: return
         // 同一帧内的第二次点击可能还持有上一张的 lambda（重组还没跑）：那不是连点，
         // 而是同一张卡的重复点击 —— 丢弃。不丢的话会在一张卡上连跳两格。
@@ -493,10 +606,10 @@ fun SentenceCardScreen(
         ) {
             // 首次进入教手势：点卡片 = 揭晓答案，上下滑 = 切上一张 / 下一张（看过即不再出现）
             CoachMark(
-                coachKey = "sentence_card_gesture",
+                coachKey = AppPrefs.COACH_KNOWLEDGE_CARD_GESTURE,
                 anchor = cardAnchor,
-                title = stringResource(com.ilyskyo.blancall.R.string.coach_sentence_card_title),
-                body = stringResource(com.ilyskyo.blancall.R.string.coach_sentence_card_body),
+                title = stringResource(com.ilyskyo.blancall.R.string.coach_knowledge_card_title),
+                body = stringResource(com.ilyskyo.blancall.R.string.coach_knowledge_card_body),
                 shape = CoachShape.Card,
             )
             // ── 顶栏：返回 + 标题 + 进度 ──
@@ -509,13 +622,37 @@ fun SentenceCardScreen(
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
-                    stringResource(com.ilyskyo.blancall.R.string.sentence_cards),
+                TopBarTitle(
+                    text = stringResource(com.ilyskyo.blancall.R.string.knowledge_cards),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = {
+                        val targetArticle = validScopeArticle
+                            ?: queue?.getOrNull(currentIndex)?.articleId?.takeIf { it > 0L }
+                        if (targetArticle != null) {
+                            // 有文章归属：进入「每篇文章一套配置」的管理页。
+                            // 不再有第二套存储，也不创建无归属的通用卡。
+                            navController.navigate(AppRoutes.knowledgeCardConfigs(targetArticle))
+                        } else {
+                            Toast.makeText(
+                                context,
+                                resources.getString(com.ilyskyo.blancall.R.string.knowledge_card_add_requires_article),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    AppIcon(
+                        kind = AppIconKind.Add,
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        contentDescription = stringResource(com.ilyskyo.blancall.R.string.qa_card_add),
+                    )
+                }
                 if (items != null && items.isNotEmpty()) {
                     Text(
                         if (currentIndex >= items.size) stringResource(com.ilyskyo.blancall.R.string.done)
@@ -597,7 +734,7 @@ fun SentenceCardScreen(
                                 onClick = {},
                                 label = {
                                     Text(
-                                        stringResource(com.ilyskyo.blancall.R.string.sentence_menu_title),
+                                        stringResource(com.ilyskyo.blancall.R.string.knowledge_card_menu_title),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -680,6 +817,65 @@ fun SentenceCardScreen(
                                 },
                             )
                             GlassMenuDivider()
+                            items?.getOrNull(currentIndex)?.let { current ->
+                                if (current.articleId > 0L) {
+                                    GlassMenuItem(
+                                        onClick = {
+                                            showMoreMenu = false
+                                            // 文章卡（含配置里的原句/问答）：到本文配置里改。
+                                            // 不再有旧版游离卡，也不允许从卡片页直接写第二套存储。
+                                            val cfg = selectedConfigs[current.articleId]
+                                            if (cfg != null) {
+                                                navController.navigate(
+                                                    AppRoutes.knowledgeCardConfigEdit(
+                                                        current.articleId,
+                                                        configId = cfg.id,
+                                                    )
+                                                )
+                                            } else {
+                                                navController.navigate(
+                                                    AppRoutes.knowledgeCardConfigs(current.articleId)
+                                                )
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    if (current.kind == KnowledgeCardKind.QA) {
+                                                        com.ilyskyo.blancall.R.string.qa_card_edit
+                                                    } else {
+                                                        com.ilyskyo.blancall.R.string.knowledge_card_config_edit_card
+                                                    }
+                                                ),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            items?.getOrNull(currentIndex)?.let { current ->
+                                if (current.articleId > 0L) {
+                                    GlassMenuItem(
+                                        onClick = {
+                                            showMoreMenu = false
+                                            navController.navigate(
+                                                AppRoutes.knowledgeCardConfigs(current.articleId)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    com.ilyskyo.blancall.R.string.knowledge_card_config_manage_for_article
+                                                ),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            GlassMenuDivider()
                             // 主动复习：从顶栏按钮移进菜单。它是一次「整轮重来」的重动作，
                             // 挂在顶栏上既挤标题，又容易被当成「刷新」误触。
                             GlassMenuItem(
@@ -721,6 +917,16 @@ fun SentenceCardScreen(
                 }
             }
 
+            // 「卡型」：问答卡片 / 句子卡片。只在队列就绪后显示，避免加载期闪 0/0。
+            if (queue != null) {
+                KnowledgeCardKindSwitch(
+                    selected = selectedKind,
+                    sentenceCount = sentenceCardCount,
+                    qaCount = qaCardCount,
+                    onSelect = ::switchKind,
+                )
+            }
+
             // 筛选生效指示（透明可见的一行小字，避免"句子突然变少"无从解释）
             // 来源限定优先：它完全覆盖全局筛选，此时再显示全局计数会互相打脸。
             if (!scopeActive && (validSentenceFilter.isNotEmpty() || validArticleFilter.isNotEmpty())) {
@@ -760,7 +966,7 @@ fun SentenceCardScreen(
                     currentIndex >= deck.size -> 2
                     else -> 3
                 },
-                label = "sentenceCardState"
+                label = "knowledgeCardState"
             ) { state ->
                 when (state) {
                     0 -> {
@@ -769,15 +975,48 @@ fun SentenceCardScreen(
                         }
                     }
                     1 -> {
-                        SentenceEmptyView(
-                            onBack = { navController.popBackStack() },
-                            onImport = { navController.navigate("import") },
-                            onOpenFlow = { navController.navigate("study_flow") },
-                            onClearScope = if (scopeActive) ({ clearScope() }) else null,
-                            noArticles = articles.isEmpty(),
-                            allPaused = allPoolPaused,
-                            pausedCount = pausedInPool,
-                        )
+                        // 范围内有卡、但当前卡型为空：给“切回另一种卡”的明确入口，
+                        // 而不是复用“没有文章/没有合格句”的空态（那会让人以为整片都空了）。
+                        if (sentenceCardCount + qaCardCount > 0) {
+                            val otherKind = if (selectedKind == KnowledgeCardKind.QA) {
+                                KnowledgeCardKind.SENTENCE
+                            } else {
+                                KnowledgeCardKind.QA
+                            }
+                            val otherCount = if (otherKind == KnowledgeCardKind.QA) {
+                                qaCardCount
+                            } else {
+                                sentenceCardCount
+                            }
+                            val addCards: (() -> Unit)? = when {
+                                validScopeArticle != null -> ({
+                                    navController.navigate(AppRoutes.knowledgeCardConfigs(validScopeArticle))
+                                })
+                                articles.isNotEmpty() -> ({ navController.navigate(AppRoutes.LIST) })
+                                else -> null
+                            }
+                            KnowledgeCardKindEmptyView(
+                                kind = selectedKind,
+                                otherKind = otherKind,
+                                otherCount = otherCount,
+                                onSwitchOther = { switchKind(otherKind) },
+                                onAddCards = addCards,
+                                onBack = { navController.popBackStack() },
+                            )
+                        } else {
+                            KnowledgeCardEmptyView(
+                                onBack = { navController.popBackStack() },
+                                onImport = { navController.navigate(AppRoutes.IMPORT) },
+                                onOpenFlow = { navController.navigate(AppRoutes.STUDY_FLOW) },
+                                onClearScope = if (scopeActive) ({ clearScope() }) else null,
+                                noArticles = articles.isEmpty(),
+                                allPaused = allPoolPaused,
+                                pausedCount = pausedInPool,
+                                onAddCustom = if (validScopeArticle != null) ({
+                                    navController.navigate(AppRoutes.knowledgeCardConfigs(validScopeArticle))
+                                }) else null,
+                            )
+                        }
                     }
                     2 -> {
                         // 智能转换在 when(state) 里没了：这一臂要读 items.count/indexOfFirst，
@@ -786,12 +1025,13 @@ fun SentenceCardScreen(
                         val items = deck ?: emptyList()
                         val ratedCount = items.count { ratedToday(it.key) }
                         val firstUnrated = items.indexOfFirst { !ratedToday(it.key) }
-                        SentenceDoneView(
+                        KnowledgeCardDoneView(
                             ratedCount = ratedCount,
                             againCount = sessionRatings.values.count { it == FsrsEngine.Rating.AGAIN },
                             hardCount = sessionRatings.values.count { it == FsrsEngine.Rating.HARD },
                             goodCount = sessionRatings.values.count { it == FsrsEngine.Rating.GOOD },
                             firstUnrated = firstUnrated,
+                            kind = selectedKind,
                             // 再复习一轮：全量重新排队并从头过一遍（用户主动复习的主入口之一）
                             onReviewAgain = {
                                 sessionRatings.clear()
@@ -823,10 +1063,16 @@ fun SentenceCardScreen(
                         // 这道门只在「今天还没评」时立：评过 = 回看/改判，直接给整句。
                         // 新句默认也直接给整句（第一次是输入）；`clozeNewEnabled` 打开后连新句也先挖空，
                         // 走 Anki 的正反面（先看提示 → 显示答案 → 评级）。
-                        val needsReveal = clozeEnabled &&
-                            !ratedToday(current.key) &&
-                            currentHidesAnything &&
-                            ((currentState?.reviewCount ?: 0) > 0 || clozeNewEnabled)
+                        val needsReveal = if (current.hasPrompt) {
+                            // 自建问答卡：问题只作线索，答案无论是否第一次见都先藏起来。
+                            // 「遮挡回忆」开关只管普通文章句卡，不能把刚写的答案直接亮在正面。
+                            !ratedToday(current.key)
+                        } else {
+                            clozeEnabled &&
+                                !ratedToday(current.key) &&
+                                currentHidesAnything &&
+                                ((currentState?.reviewCount ?: 0) > 0 || clozeNewEnabled)
+                        }
                         val showAnswer = !needsReveal || revealed
                         // ── 堆叠区：当前卡可拖拽；后两张卡缩放任后（华为堆叠形态） ──
                         Box(
@@ -852,7 +1098,7 @@ fun SentenceCardScreen(
                                 )
                                 // 后层卡（depth=2 最后画底层；上移偏移让顶部露边）
                                 thirdItem?.let { behind ->
-                                    SentenceCardFace(
+                                    KnowledgeCardFace(
                                         item = behind,
                                         state = states[behind.key],
                                         now = now,
@@ -875,7 +1121,7 @@ fun SentenceCardScreen(
                                 }
                                 // 次层卡（depth=1）：随拖动进度渐渐顶到最前（前进/回看两方向一致）
                                 secondItem?.let { behind ->
-                                    SentenceCardFace(
+                                    KnowledgeCardFace(
                                         item = behind,
                                         state = states[behind.key],
                                         now = now,
@@ -900,7 +1146,7 @@ fun SentenceCardScreen(
                                     )
                                 }
                                 // 顶层卡：拖拽 + 点按揭晓 + 无障碍操作
-                                SentenceCardFace(
+                                KnowledgeCardFace(
                                     item = current,
                                     state = currentState,
                                     now = now,
@@ -908,8 +1154,8 @@ fun SentenceCardScreen(
                                     revealed = revealed,
                                     clozeEnabled = clozeEnabled,
                                     clozeNewEnabled = clozeNewEnabled,
-                                    onOpenArticle = { id -> navController.navigate("reader/$id") },
-                                    onTagClick = { id -> navController.navigate("tag/$id") },
+                                    onOpenArticle = { id -> navController.navigate(AppRoutes.reader(id)) },
+                                    onTagClick = { id -> navController.navigate(AppRoutes.tag(id)) },
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .coachAnchor(cardAnchor)
@@ -983,20 +1229,33 @@ fun SentenceCardScreen(
                                         .semantics {
                                             contentDescription = buildString {
                                                 append(resources.getString(
-                                                    com.ilyskyo.blancall.R.string.sentence_card_announce,
+                                                    com.ilyskyo.blancall.R.string.knowledge_card_announce,
                                                     currentIndex + 1, items.size
                                                 ))
-                                                if (current.title.isNotBlank()) append(
-                                                    resources.getString(
-                                                        com.ilyskyo.blancall.R.string.sentence_card_from, current.title
+                                                if (current.hasPrompt) {
+                                                    append(resources.getString(
+                                                        com.ilyskyo.blancall.R.string.qa_card_question_announce,
+                                                        current.question.orEmpty()
+                                                    ))
+                                                    if (showAnswer) append(
+                                                        resources.getString(
+                                                            com.ilyskyo.blancall.R.string.qa_card_answer_announce,
+                                                            current.text
+                                                        )
                                                     )
-                                                )
-                                                append(resources.getString(com.ilyskyo.blancall.R.string.sentence_card_colon))
-                                                    // 未揭晓时播报挖空提示而不是整句 —— 读屏用户也走同一套
-                                                    // 「先回忆再揭晓」，直接把答案念出来等于替他把题做了
-                                                    .append(if (showAnswer) current.text else SentenceCloze.cue(current.text))
+                                                } else {
+                                                    if (current.title.isNotBlank()) append(
+                                                        resources.getString(
+                                                            com.ilyskyo.blancall.R.string.knowledge_card_from, current.title
+                                                        )
+                                                    )
+                                                    append(resources.getString(com.ilyskyo.blancall.R.string.knowledge_card_colon))
+                                                        // 未揭晓时播报挖空提示而不是整句 —— 读屏用户也走同一套
+                                                        // 「先回忆再揭晓」，直接把答案念出来等于替他把题做了
+                                                        .append(if (showAnswer) current.text else SentenceCloze.cue(current.text))
+                                                }
                                                 if (ratedToday(current.key)) append(
-                                                    resources.getString(com.ilyskyo.blancall.R.string.sentence_card_rated)
+                                                    resources.getString(com.ilyskyo.blancall.R.string.knowledge_card_rated)
                                                 )
                                             }
                                             customActions = buildList {
@@ -1025,7 +1284,7 @@ fun SentenceCardScreen(
                                 // 没有手势、也不吃事件，动画走完即撤；连点时被下一张直接顶掉。
                                 // 底层那两张此刻已经按新索引重排，全被这张全尺寸副本盖住，看不见。
                                 exitItem?.let { leaving ->
-                                    SentenceCardFace(
+                                    KnowledgeCardFace(
                                         item = leaving,
                                         state = states[leaving.key],
                                         now = now,
@@ -1069,7 +1328,7 @@ fun SentenceCardScreen(
                             .navigationBarsPadding()
                             .padding(bottom = 18.dp)
                         if (!showAnswer) {
-                            SentenceRevealButton(onClick = { revealed = true }, modifier = bottomBar)
+                            KnowledgeCardRevealButton(onClick = { revealed = true }, modifier = bottomBar)
                         } else {
                             // 间隔预览：与真实调度同公式、只跳过 ±5% 扰动，所以每档是个稳定可复现的数
                             val previewState = currentState ?: FsrsEngine.CardState()
@@ -1139,14 +1398,14 @@ fun SentenceCardScreen(
                     .padding(top = 6.dp, bottom = 20.dp),
             ) {
                 Text(
-                    stringResource(com.ilyskyo.blancall.R.string.sentence_scope_title),
+                    stringResource(com.ilyskyo.blancall.R.string.knowledge_card_scope_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    stringResource(com.ilyskyo.blancall.R.string.sentence_scope_hint),
+                    stringResource(com.ilyskyo.blancall.R.string.knowledge_card_scope_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1182,7 +1441,7 @@ fun SentenceCardScreen(
                                     .pressClick {
                                         val next = validSentenceFilter.toMutableSet()
                                         if (!next.add(tag.id)) next.remove(tag.id)
-                                        AppPrefs.setSentenceTagFilter(next)
+                                        AppPrefs.setKnowledgeCardTagFilter(next)
                                     }
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1236,7 +1495,7 @@ fun SentenceCardScreen(
                                     .pressClick {
                                         val next = validArticleFilter.toMutableSet()
                                         if (!next.add(a.id)) next.remove(a.id)
-                                        AppPrefs.setSentenceArticleFilter(next)
+                                        AppPrefs.setKnowledgeCardArticleFilter(next)
                                     }
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1270,8 +1529,8 @@ fun SentenceCardScreen(
                 ) {
                     TextButton(onClick = {
                         // 清除筛选 = 两个维度一起清（否则仍被另一维度限定，不符合直觉）
-                        AppPrefs.setSentenceTagFilter(emptySet())
-                        AppPrefs.setSentenceArticleFilter(emptySet())
+                        AppPrefs.setKnowledgeCardTagFilter(emptySet())
+                        AppPrefs.setKnowledgeCardArticleFilter(emptySet())
                     }) {
                         Text(stringResource(com.ilyskyo.blancall.R.string.clear_filter))
                     }
@@ -1300,7 +1559,7 @@ internal fun resolveDisplayedRating(
 /**
  * 抽句文章池：文章维度先行限定（不选 = 全部），标签维度再取交集；
  * 任一维度命中为空都回退上一级结果（交集空回退文章维度、文章命中空回退全部），
- * 保证「选了文章却抽不出句子」的空池不会出现。回归测试见 SentenceCardPoolTest。
+ * 保证「选了文章却抽不出句子」的空池不会出现。回归测试见 KnowledgeCardPoolTest。
  */
 internal fun resolveSentencePool(
     articles: List<Article>,

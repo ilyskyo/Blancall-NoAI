@@ -1,4 +1,4 @@
-<resources>
+﻿<resources>
     <string name="app_name">Blancall</string>
     <string name="nav_home">Home</string>
     <string name="nav_articles">My Articles</string>
@@ -6,7 +6,7 @@
     <string name="nav_library">Library</string>
     <string name="reader_stats">Study Stats</string>
     <string name="reader_mode">Reading Mode</string>
-    <string name="reader_sentence_cards">Sentence Cards</string>
+    <string name="reader_knowledge_cards">Knowledge cards</string>
     <string name="reader_start_practice">Start Practice</string>
     <string name="more">More</string>
     <string name="edit">Edit</string>
@@ -24,7 +24,6 @@
         <item quantity="one">%1$d character</item>
         <item quantity="other">%1$d characters</item>
     </plurals>
-    <string name="confirm_delete_message">Delete “%1$s”? This cannot be undone.</string>
     <string name="search">Search</string>
     <string name="close">Close</string>
     <string name="continue_import">Continue importing</string>
@@ -51,9 +50,10 @@
     <string name="no_articles_yet">No articles yet</string>
     <string name="add_first_article_hint">Tap “Add article” to import your first one</string>
     <string name="article_gone">This article no longer exists</string>
-    <string name="daily_sentence">Sentence of the day</string>
-    <string name="no_sentence_today">No sentences to learn today</string>
-    <string name="import_for_daily_sentence">Import an article to get one a day</string>
+    <string name="daily_knowledge_card">Sentence of the day</string>
+    <string name="daily_question">Question of the day</string>
+    <string name="no_knowledge_card_today">No cards to learn today</string>
+    <string name="import_for_knowledge_card">Import an article to get one card a day</string>
     <string name="import_action">Import</string>
     <string name="back">Back</string>
     <string name="settings">Settings</string>
@@ -64,7 +64,7 @@
     <string name="settings_layout_hint_sub">The layout is remembered next time</string>
     <string name="settings_layout_switched_full">Switched to full layout · long-press the title to switch back</string>
     <string name="settings_layout_switched_compact">Switched to compact layout · long-press the title to switch back</string>
-    <string name="settings_layout_undo">Undo</string>
+    
     <string name="settings_layout_state_compact">Compact layout · entry count %1$d</string>
     <string name="settings_layout_state_full">Full layout · section count %1$d</string>
     <string name="settings_hint_got_it">Got it</string>
@@ -114,6 +114,7 @@
     </plurals>
     <string name="text_stats_title">Text statistics</string>
     <string name="text_stats_open">View text statistics</string>
+    <string name="reader_title_show_full">Show full title</string>
     <string name="text_stats_chars_with_spaces">Characters (with spaces)</string>
     <string name="text_stats_chars_no_spaces">Characters (without spaces)</string>
     <string name="text_stats_punctuation">Punctuation</string>
@@ -233,11 +234,11 @@
     <string name="import_backup_desc">Restores learning data from a backup file; only the categories inside the backup are replaced</string>
     <string name="indent_first_line_desc">When on, pasted or imported plain text gets two spaces at the start of each paragraph; PDF, Word and other documents keep their original layout</string>
     <string name="clear_saved_ink">Clear saved ink</string>
-    <string name="sentence_card_anim_title">Tap-to-turn animation</string>
-    <string name="sentence_card_anim_desc">The fly-out animation when you tap a rating button; swiping between cards is unaffected</string>
-    <string name="sentence_card_anim_speed">Fly-out speed (ms)</string>
-    <string name="sentence_card_anim_speed_value">About %1$d</string>
-    <string name="sentence_card_anim_preview_hint">Tap the preview card to replay it at the current speed</string>
+    <string name="knowledge_card_anim_title">Tap-to-turn animation</string>
+    <string name="knowledge_card_anim_desc">The fly-out animation when you tap a rating button; swiping between cards is unaffected</string>
+    <string name="knowledge_card_anim_speed">Fly-out speed (ms)</string>
+    <string name="knowledge_card_anim_speed_value">About %1$d</string>
+    <string name="knowledge_card_anim_preview_hint">Tap the preview card to replay it at the current speed</string>
     <string name="keep_wrong_ink">Keep handwritten ink on missed items</string>
     <string name="article_tags_desc">Categorise articles and set their colour, shown as a badge on cards</string>
     <string name="western_thoughts">Western thought material</string>
@@ -269,12 +270,12 @@
     <string name="guide_custom_cloze_desc">Long-press a preset to rename or delete it. While editing, tap words to blank them and long-press a sentence to change granularity.</string>
     <string name="guide_mask">Custom masking</string>
     <string name="guide_mask_desc">Open Custom masking from the reading screen: long-press a sentence to split words, or long-press a preset to rename or delete it.</string>
-    <string name="guide_sentence_card">Daily sentence card</string>
-    <string name="guide_sentence_card_desc">Tap the card to reveal the answer; swipe up or down for the previous or next card.</string>
+    <string name="guide_knowledge_card">Daily knowledge card</string>
+    <string name="guide_knowledge_card_desc">Tap the card to reveal the answer; swipe up or down for the previous or next card.</string>
     <string name="content_management">Content</string>
     <string name="article_tags">Article tags</string>
-    <string name="extensions">Extensions</string>
-    <string name="features">Features</string>
+    
+    
     <string name="help_section">Help</string>
     <string name="data_section">Data</string>
     <string name="data_records_size_title">Practice record size</string>
@@ -378,11 +379,10 @@
     <string name="plan_todo">To start</string>
     <string name="urgency_not_started">Not started</string>
     <string name="practice">Practice</string>
-    <string name="sentence_cards">Sentence cards</string>
+    <string name="knowledge_cards">Knowledge cards</string>
     <string name="today_label">Today</string>
-    <string name="no_sentences_today">No sentences to learn today</string>
+    <string name="no_knowledge_cards_today">No cards to learn today</string>
     <string name="import_one_first">Import an article first</string>
-    <string name="round_complete">You have learned every sentence in this round</string>
     <string name="review_again">Review another round</string>
     <string name="back_to_home">Back to home</string>
     <string name="filter">Filter</string>
@@ -411,7 +411,7 @@
     <string name="coach_home_long_title">Press and hold a card</string>
     <string name="coach_home_long_body">Edit mode: drag to move, stretch to resize, delete from the corner.</string>
     <string name="coach_home_add_title">This ＋ adds cards</string>
-    <string name="coach_home_add_body">Pick from the card library: due, recent, sentence cards, study data.</string>
+    <string name="coach_home_add_body">Pick from the card library: due, recent, knowledge cards, study data.</string>
     <string name="coach_list_long_title">Press and hold an article</string>
     <string name="coach_list_long_body">Multi-select: batch delete, tag, or mixed cross-article practice.</string>
     <string name="coach_cloze_long_title">Press and hold a config</string>
@@ -420,13 +420,13 @@
     <string name="coach_mask_long_body">Split it into words; long-press a word to split into characters.</string>
     <string name="coach_reset">Replay usage tips</string>
     <string name="coach_reset_desc">Show the long-press hints again next time you open each page</string>
-    <string name="coach_sentence_card_title">Tap the card to reveal</string>
-    <string name="coach_sentence_card_body">Recall the sentence, then tap the card or the button below. Swipe up or down for the next or previous card.</string>
+    <string name="coach_knowledge_card_title">Tap the card to reveal</string>
+    <string name="coach_knowledge_card_body">Recall the card, then tap it or the button below. Swipe up or down for the next or previous card.</string>
     <string name="coach_cloze_edit_title">Tap to pick a blank</string>
     <string name="coach_cloze_edit_body">Tap the words you want to hide; press and hold a sentence to change the granularity (clause, phrase, word, character).</string>
     <string name="coach_mask_list_title">Press and hold a config</string>
     <string name="coach_mask_list_body">A tap applies this mask; press and hold to rename or delete it.</string>
-    <string name="sentence_menu_title">Quick review &amp; memory</string>
+    <string name="knowledge_card_menu_title">Quick review &amp; memory</string>
     <string name="sentence_cloze_toggle">Cloze recall</string>
     <string name="sentence_cloze_on_desc">Recall from the first character</string>
     <string name="sentence_cloze_off_desc">Show the full sentence</string>
@@ -511,9 +511,9 @@
         <item quantity="one">%1$d chars · %2$d article</item>
         <item quantity="other">%1$d chars · %2$d articles</item>
     </plurals>
-    <plurals name="pending_sentences_hint">
-        <item quantity="one">%1$d sentence left to review</item>
-        <item quantity="other">%1$d sentences left to review</item>
+    <plurals name="pending_knowledge_cards_hint">
+        <item quantity="one">%1$d card left to review</item>
+        <item quantity="other">%1$d cards left to review</item>
     </plurals>
     <string name="save_succeeded">Saved</string>
     <string name="saved_next_prompt">Article saved. What next?</string>
@@ -524,7 +524,7 @@
     <string name="add_card_recent_label">Recent articles</string>
     <string name="add_card_recent_desc">Articles you opened recently</string>
     <string name="add_card_article_desc">Pin one article as its own card</string>
-    <string name="add_card_sentence_desc">One sentence a day · spaced review</string>
+    <string name="add_card_knowledge_card_desc">One card a day · spaced review</string>
     <string name="add_card_stats_desc">Practice count and accuracy</string>
     <string name="add_card_global_desc">Cumulative overview</string>
     <string name="custom_config_group">Custom configs</string>
@@ -723,10 +723,10 @@
         <item quantity="one">Delete “%1$s” (%2$d blank)? This cannot be undone.</item>
         <item quantity="other">Delete “%1$s” (%2$d blanks)? This cannot be undone.</item>
     </plurals>
-    <string name="sentence_card_announce">Sentence card %1$d of %2$d</string>
-    <string name="sentence_card_from"> from “%1$s”</string>
-    <string name="sentence_card_colon">": "</string>
-    <string name="sentence_card_rated">. Rated today</string>
+    <string name="knowledge_card_announce">Knowledge card %1$d of %2$d</string>
+    <string name="knowledge_card_from"> from “%1$s”</string>
+    <string name="knowledge_card_colon">": "</string>
+    <string name="knowledge_card_rated">. Rated today</string>
     <string name="rate_remember">Remembered</string>
     <string name="rate_hard">Shaky</string>
     <string name="rate_again">Forgot</string>
@@ -735,8 +735,8 @@
     <string name="rate_hard_desc">Shaky: a little sooner next time</string>
     <string name="rate_remember_desc">Remembered: longer before the next review</string>
     <string name="filter_scope_prefix">"Limited to: "</string>
-    <string name="sentence_scope_title">Sentence scope</string>
-    <string name="sentence_scope_hint">Filter by tags or articles. When both are set they intersect; neither means all articles.</string>
+    <string name="knowledge_card_scope_title">Sentence scope</string>
+    <string name="knowledge_card_scope_hint">Filter by tags or articles. When both are set they intersect; neither means all articles.</string>
     <string name="filter_by_tag">By tag</string>
     <string name="filter_by_article">By article</string>
     <string name="untitled_article">Untitled article</string>
@@ -767,13 +767,13 @@
     <string name="go_practice">Practice now</string>
     <string name="ov_data_overview">Overview</string>
     <string name="ov_next_step_title">Suggested next step</string>
-    <plurals name="ov_next_step_due_sentences">
-        <item quantity="one">Review %1$d due sentence</item>
-        <item quantity="other">Review %1$d due sentences</item>
+    <plurals name="ov_next_step_due_knowledge_cards">
+        <item quantity="one">Review %1$d due card</item>
+        <item quantity="other">Review %1$d due cards</item>
     </plurals>
-    <string name="ov_next_step_scope_sentences">Sentence cards · cloze recall</string>
-    <string name="ov_next_step_limit_sentences">Whole-sentence recall only — no word cloze, no reverse recall</string>
-    <string name="ov_next_step_go_sentences">Review sentences</string>
+    <string name="ov_next_step_scope_knowledge_cards">Knowledge cards · sentence and Q&amp;A</string>
+    <string name="ov_next_step_limit_knowledge_cards">Card recall only — no article cloze practice</string>
+    <string name="ov_next_step_go_knowledge_cards">Review cards</string>
     <string name="ov_next_step_weak_title">Redo your weakest article: %1$s</string>
     <string name="ov_next_step_scope_practice">Article practice · sentence / word cloze, reverse recall</string>
     <string name="ov_next_step_also">Also: %1$s</string>
@@ -800,9 +800,9 @@
     <string name="tag_distribution_title">Tag distribution</string>
     <string name="learned_sentences_label">Sentences learned</string>
     <string name="stat_total_reviews">Total memories</string>
-    <plurals name="sentence_round_reviewed">
-        <item quantity="one">Reviewed %1$d sentence</item>
-        <item quantity="other">Reviewed %1$d sentences</item>
+    <plurals name="knowledge_card_round_reviewed">
+        <item quantity="one">Reviewed %1$d card</item>
+        <item quantity="other">Reviewed %1$d cards</item>
     </plurals>
     <plurals name="learned_sentences_count">
         <item quantity="one">%1$d sentence</item>
@@ -961,11 +961,11 @@
     <string name="file_error_doc_encrypted">The document is encrypted and cannot be read</string>
     <string name="custom_config_deleted_resume">The original custom cloze was deleted; resumed with the previous blanks.</string>
     <string name="custom_cloze_cross_name">Custom cloze · texts: %1$d</string>
-    <string name="sentence_status_first">First memory</string>
-    <string name="sentence_status_recorded_next">Recorded · next in %1$d day(s)</string>
-    <string name="sentence_status_due_last">Due · last reviewed %1$d day(s) ago</string>
-    <string name="sentence_card_new">New sentence · first memory</string>
-    <string name="sentence_card_nth">Memory #%1$d · last %2$d day(s) ago</string>
+    <string name="knowledge_card_status_first">First memory</string>
+    <string name="knowledge_card_status_recorded_next">Recorded · next in %1$d day(s)</string>
+    <string name="knowledge_card_status_due_last">Due · last reviewed %1$d day(s) ago</string>
+    <string name="knowledge_card_new">New card · first memory</string>
+    <string name="knowledge_card_nth">Memory #%1$d · last %2$d day(s) ago</string>
     <string name="continue_memory">Continue</string>
     <string name="due_more_hidden">%1$d more due but not listed</string>
     <string name="collapse_plain">Collapse</string>
@@ -1067,8 +1067,8 @@
     <!-- ── Notification channels & reminders (notif_*): keys mirror NotificationChannels / NotificationHelper ── -->
     <string name="notif_channel_due_name">Due &amp; start</string>
     <string name="notif_channel_due_desc">Reminds you when reviews are due, planned articles are ready to start, or memories are fading</string>
-    <string name="notif_channel_sentence_name">Sentence cards</string>
-    <string name="notif_channel_sentence_desc">Reminders for the daily sentence and due sentence cards</string>
+    <string name="notif_channel_knowledge_card_name">Knowledge cards</string>
+    <string name="notif_channel_knowledge_card_desc">Reminders for the daily sentence and due knowledge cards</string>
     <string name="notif_channel_goal_name">Finish &amp; daily goal</string>
     <string name="notif_channel_goal_desc">Unfinished practice, no study yet, weak spots and daily goal</string>
     <string name="notif_channel_practice_name">Practice accuracy</string>
@@ -1131,8 +1131,8 @@
     <string name="notif_forgetting_body">Retention for “%1$s” has dropped to %2$d%%. Review soon before it fades.</string>
     <string name="notif_practice_accuracy_title">📊 Practice accuracy</string>
     <string name="notif_practice_accuracy_body">Your practice on “%1$s” at %2$s scored %3$d%%. Review the mistakes now.</string>
-    <string name="notif_sentence_card_title">🃏 Sentence card</string>
-    <string name="notif_sentence_card_body">Today\'s sentence card is waiting. Learn one sentence now.</string>
+    <string name="notif_knowledge_card_title">🃏 Knowledge card</string>
+    <string name="notif_knowledge_card_body">Today\'s knowledge card is waiting. Learn one now.</string>
     <string name="notif_daily_goal_title">🎯 Daily goal</string>
     <string name="notif_daily_goal_body">%1$d more to reach today\'s goal.</string>
     <string name="notif_group_summary_title">Study reminders</string>
@@ -1290,13 +1290,13 @@
     <string name="flow_summary_later_today">Later today: %1$d</string>
     <string name="flow_next_task_article">Next due: %1$s</string>
     <string name="flow_no_next_task">No reviews waiting right now</string>
-    <string name="flow_scope_note">This page lists FSRS articles only; sentence cards, mistakes and unfinished practice are in the Today plan on Home.</string>
+    <string name="flow_scope_note">This page lists FSRS articles only; knowledge cards, mistakes and unfinished practice are in the Today plan on Home.</string>
     <string name="flow_forecast_title">Next 7 days</string>
     <string name="flow_forecast_hint">Tasks due each day</string>
     <string name="flow_schedule_title">Memory scheduling</string>
     <string name="flow_plan_effect">Review intensity affects future intervals only; scheduled dates stay as they are</string>
     <string name="flow_postpone_due">Move due articles to tomorrow</string>
-    <string name="flow_postpone_note">Moves article scheduling only; sentence cards and mistakes are unaffected.</string>
+    <string name="flow_postpone_note">Moves article scheduling only; knowledge cards and mistakes are unaffected.</string>
     <string name="flow_resume_all">Resume all paused</string>
     <string name="flow_pause_all">Pause all</string>
     <string name="flow_done_postponed">Due tasks moved to tomorrow</string>
@@ -1319,7 +1319,7 @@
     <string name="flow_task_meta">Practices %1$d · Retention %2$d%%</string>
     <string name="flow_task_meta_no_retention">Practices %1$d</string>
     <string name="flow_task_meta_new">Not practiced yet</string>
-    <string name="flow_sentence_due">Sentence cards due %1$d</string>
+    <string name="flow_knowledge_card_due">Knowledge cards due %1$d</string>
     <string name="flow_due_overdue">Overdue</string>
     <string name="flow_due_today">Today</string>
     <string name="flow_due_tomorrow">Tomorrow</string>
@@ -1378,10 +1378,10 @@
     <string name="flow_advice_low_retention_body">A round of weak-sentence practice is quicker than redoing the whole text, and easier on memory.</string>
     <string name="flow_advice_low_accuracy_title">Recent accuracy is low</string>
     <string name="flow_advice_low_accuracy_body">Practice the weak sentences first, then return to the full dictation. That usually settles better.</string>
-    <string name="flow_advice_sentence_title">Sentence cards are waiting</string>
-    <plurals name="flow_advice_sentence_body">
-        <item quantity="one">This article has %1$d sentence card due. Clearing it now makes the next full review lighter.</item>
-        <item quantity="other">This article has %1$d sentence cards due. Clearing them now makes the next full review lighter.</item>
+    <string name="flow_advice_knowledge_card_title">Knowledge cards are waiting</string>
+    <plurals name="flow_advice_knowledge_card_body">
+        <item quantity="one">This article has %1$d knowledge card due. Clearing it now makes the next full review lighter.</item>
+        <item quantity="other">This article has %1$d knowledge cards due. Clearing them now makes the next full review lighter.</item>
     </plurals>
     <string name="flow_advice_steady_title">Steady rhythm</string>
     <string name="flow_advice_steady_body">The current schedule is working. Keeping the interval is more effective than reviewing early.</string>
@@ -1404,7 +1404,7 @@
     <string name="flow_detail_records_title">Recent practice</string>
     <string name="flow_detail_view_all_stats">Full statistics</string>
     <string name="flow_detail_weakness_action">Weak-sentence drill</string>
-    <string name="flow_detail_sentence_action">Sentence cards</string>
+    <string name="flow_detail_knowledge_card_action">Knowledge cards</string>
     <string name="flow_detail_missing_title">This task is unavailable</string>
     <string name="flow_detail_missing_body">The article may have been deleted, or it has no FSRS state to show.</string>
     <string name="flow_detail_practices_label">Practices</string>
@@ -1551,7 +1551,7 @@
     <string name="help_flow_3_t">Study flow</string>
     <string name="help_flow_3_d">Pull down on the Data tab; pause, reschedule, or switch review plans. Move to tomorrow can be undone</string>
     <string name="help_flow_4_t">Practice</string>
-    <string name="help_flow_4_d">Sentence blanks, word blanks, reverse dictation, and custom blanks; sentence cards turn by tap or swipe</string>
+    <string name="help_flow_4_d">Sentence blanks, word blanks, reverse dictation, and custom blanks; knowledge cards turn by tap or swipe</string>
     <string name="help_flow_5_t">History and review</string>
     <string name="help_flow_5_d">Every rating is saved to FSRS; due items return to Today\'s plan automatically and progress is summarized on the Data tab</string>
     <string name="help_flow_loop">When due, it returns to Today\'s plan and the loop closes</string>
@@ -1581,8 +1581,8 @@
     <string name="help_015">Sentence cloze → Word cloze → Reverse recall</string>
     <string name="help_016">Review stage</string>
     <string name="help_017">Weakness focus → Reverse recall → Full coverage</string>
-    <string name="help_018">Sentence cards</string>
-    <string name="help_019">The Sentence cards card on the home screen picks one complete sentence every day. Swipe and rate with three buttons for sentence-level memory.</string>
+    <string name="help_018">Knowledge cards</string>
+    <string name="help_019">The Knowledge cards card on Home picks one card (sentence or Q&amp;A) every day. Swipe and rate with three buttons; use Card type on the deck to switch between Q&amp;A cards and sentence cards.</string>
     <string name="help_020">Selection rule</string>
     <string name="help_021">One sentence a day: due sentences first; otherwise a new random sentence. Learned sentences are not repeated and new ones rotate across articles.</string>
     <string name="help_022">Large card controls</string>
@@ -1674,9 +1674,9 @@
     <string name="help_108">Long-press any card to enter edit mode; tap Done at the bottom to exit.</string>
     <string name="help_109">In edit mode, drag a card to move it; use the dark handle at the bottom right to resize it larger or smaller.</string>
     <string name="help_110">In edit mode, the corner buttons are: pin or unpin, and delete the card.</string>
-    <string name="help_111">The plus button at the top in edit mode opens the add-card panel: due, continue, recent articles, article card, sentence card, study data, global data, add article, custom profile.</string>
+    <string name="help_111">The plus button at the top in edit mode opens the add-card panel: due, continue, recent articles, article card, knowledge card, study data, global data, add article, custom profile.</string>
     <string name="help_112">You can add several Article cards, one per article. They are one row high by default and look like Recent; they can grow to two rows, but extra space stays empty when there is little content.</string>
-    <string name="help_113">The Sentence card picks one sentence a day: due first, otherwise a new random sentence. Tap it for the large card; swipe up for the next and use the three rating buttons to advance.</string>
+    <string name="help_113">The Knowledge card picks one card a day: due first, otherwise a new random one. Tap it for the large card; swipe up for the next and use the three rating buttons to advance. Use Card type at the top to switch between Q&amp;A cards and sentence cards.</string>
     <string name="help_114">The Manage recent articles entry manages reading history without affecting the articles themselves.</string>
     <string name="help_115">Home · pull-down top bar</string>
     <string name="help_116">Keep pulling down at the top until the hint bar appears; pull until it says release (with vibration), then let go to expand the brand bar.</string>
@@ -1810,7 +1810,7 @@
     <string name="today_plan_clear_exam">Clear</string>
     <string name="today_plan_resume">Continue “%1$s”</string>
     <string name="today_plan_mistakes">Mistake drill</string>
-    <string name="today_plan_sentence_cards">Sentence cards</string>
+    <string name="today_plan_knowledge_cards">Knowledge cards</string>
     <string name="today_plan_daily_goal">Daily goal</string>
     <string name="today_plan_resume_detail">%1$d of %2$d answered</string>
     <string name="today_plan_start_article">Start reading %1$s</string>
@@ -1818,7 +1818,7 @@
     <string name="today_plan_review_detail">Due for review</string>
     <string name="today_plan_weak_detail">Weak article · mistakes: %1$d</string>
     <string name="today_plan_mistake_detail">%1$d unresolved mistakes</string>
-    <string name="today_plan_sentence_detail">Due sentences: %1$d</string>
+    <string name="today_plan_knowledge_detail">Due cards: %1$d</string>
     <string name="today_plan_goal_detail">%1$d more practices</string>
     <string name="budget_remaining">%1$d min left</string>
     <string name="budget_end_title">Time\'s up</string>
@@ -1844,7 +1844,7 @@
     <string name="notif_action_start_learning">Start learning</string>
     <string name="notif_action_resume">Continue practice</string>
     <string name="notif_action_view_task">View task</string>
-    <string name="notif_action_sentence">Practice sentences</string>
+    <string name="notif_action_knowledge_card">Practice cards</string>
     <string name="open">Open</string>
     <string name="content_pack_title">Content packs</string>
     <string name="content_pack_settings_desc">Import a collection of txt / md files</string>
@@ -1898,7 +1898,7 @@
     <string name="widget_description">Shows today\'s due count and sentence; tap to start reviewing.</string>
     <string name="widget_title">Today</string>
     <string name="widget_due_label">due</string>
-    <string name="widget_sentence_due">Sentences due: %1$d</string>
+    <string name="widget_knowledge_card_due">Cards due: %1$d</string>
     <string name="ov_notebook_count">%1$d unresolved</string>
     <string name="ov_next_step_due_article_title">Review “%1$s”</string>
     <string name="ov_next_step_start_article_title">Start learning “%1$s”</string>
@@ -1910,9 +1910,9 @@
     <string name="content_pack_disclaimer">Content packs are user-supplied. Please make sure you have the right to use and share the texts.</string>
     <string name="view_tag">View tag</string>
     <string name="tag_detail_articles">Articles</string>
-    <string name="sentence_scope_this_article">This article only</string>
-    <string name="sentence_scope_this_tag">Only "%1$s"</string>
-    <string name="sentence_scope_empty">No reviewable sentences in this scope</string>
+    <string name="knowledge_card_scope_this_article">This article only</string>
+    <string name="knowledge_card_scope_this_tag">Only "%1$s"</string>
+    <string name="knowledge_card_scope_empty">No reviewable sentences in this scope</string>
     <string name="practice_history_sources">Source articles</string>
     <string name="practice_history_no_sources">This old record has no source articles</string>
     <string name="practice_history_empty_day">No practice on this day</string>
@@ -1947,7 +1947,7 @@
     <string name="mark_stale_warning">The text has changed since these highlights were made — notes may have shifted</string>
     <string name="clear_ink_confirm_title">Clear saved ink?</string>
     <string name="clear_ink_confirm_msg">All handwriting strokes saved from practice will be deleted. This cannot be undone.</string>
-    <string name="sentence_source_title">“%1$s”</string>
+    <string name="knowledge_card_source_title">“%1$s”</string>
 <string name="practice_due_coverage">Covered %1$d/%2$d due sentences · %3$d left</string>
 
     <string name="a11y_copy_clause">Copy sentence %1$d</string>
@@ -1972,7 +1972,7 @@
     <!-- Search aliases: only feed the settings search, never shown (SettingsSearch.kt). -->
     <string name="settings_search_alias_appearance">look,appearance,skin,theme,dark,light,night,font,size,language,glass,haptic,home,subtitle</string>
     <string name="settings_search_alias_theme_color">color,colour,accent,tint,palette,custom,theme,hue,dynamic</string>
-    <string name="settings_search_alias_features">feature,function,indent,symbol,handwriting,ink,animation,page</string>
+    
     <string name="settings_search_alias_reading">reading,font,size,line,spacing,layout,background,mask,pdf,speed,weight,typeface</string>
     <string name="settings_search_alias_practice">practice,hint,blank,cloze,handwriting,warning,back,default</string>
     <string name="settings_search_alias_plan">memory,plan,review,interval,exam,goal,duration,progress</string>
@@ -1980,9 +1980,156 @@
     <string name="settings_search_alias_help">help,guide,tour,walkthrough,reset,tutorial</string>
     <string name="settings_search_alias_content">content,manage,tag,category,article</string>
     <string name="settings_search_alias_data">data,backup,export,import,restore,archive,storage,size</string>
-    <string name="settings_search_alias_extensions">extension,library,pack,builtin,philosophy,gaokao,interchange,exchange</string>
+    
     <string name="settings_search_alias_about">about,version,build,brand,info</string>
     <string name="settings_search_alias_donation">support,donate,donation,tip</string>
     <!-- 检索噪音词：用户会在实词前加的修饰（「软件颜色」里的「软件」），剥掉后仍按实词查 -->
     <string name="settings_search_noise">app,the,my,software</string>
+    <string name="knowledge_card_settings_title">Knowledge cards</string>
+<string name="handwriting_settings_title">Handwriting</string>
+<string name="wrong_ink_settings_title">Wrong-answer ink</string>
+<string name="material_library_settings_title">Library</string>
+<string name="settings_handwriting_mode_switch">Show handwriting/keyboard switch</string>
+<string name="settings_handwriting_mode_switch_desc">Hide the switch capsule in answer fields; the last used input mode stays</string>
+<string name="import_limit_toggle">Import size limit</string>
+<string name="import_limit_desc">When on, a single file is capped at 50 MB and body text at 50,000 characters; turn off to import without truncation (very large files may be slower)</string>
+<string name="document_import_title">Doc group</string>
+    <string name="document_import_hint">Pick the full, blank and answer PDFs (up to 3). Blancall splits chapters and creates cloze, Q&amp;A cards and sentence cards.</string>
+<string name="document_import_pick">Choose PDFs (up to 3)</string>
+<string name="document_import_parse">Parse</string>
+<string name="document_import_role_full">Full</string>
+<string name="document_import_role_blank">Blank</string>
+<string name="document_import_role_answer">Answer</string>
+<string name="document_import_role_unknown">Unassigned</string>
+<string name="document_import_pages">Pages: %1$d</string>
+<string name="document_import_chars">Chars: %1$d</string>
+<string name="document_import_summary">Parse report</string>
+<string name="document_import_chapters">Chapters: %1$d</string>
+<string name="document_import_blanks">Blanks: %1$d</string>
+<string name="document_import_match">Match %1$d%%</string>
+<string name="document_import_chapter_blanks">Blanks: %1$d</string>
+<string name="document_import_preset">Card preset</string>
+<string name="document_import_preset_lean">Lean</string>
+<string name="document_import_preset_standard">Standard</string>
+<string name="document_import_preset_full">All</string>
+<string name="document_import_write">Create practice pack</string>
+<string name="document_import_no_files">No files selected</string>
+<string name="document_import_remove">Remove</string>
+<string name="document_import_select_chapters">Chapters to generate</string>
+<string name="document_import_reading">Reading files…</string>
+<string name="document_import_parsing">Parsing…</string>
+<string name="document_import_creating_group">Creating group…</string>
+<string name="document_import_writing_progress">Writing %1$d/%2$d: %3$s</string>
+<string name="document_import_error_read">Cannot read the PDF text layer. Scanned PDFs are not supported yet.</string>
+<string name="document_import_error_no_role">Assign at least a full or blank version</string>
+<string name="document_import_error_group">Could not create the group (name may exist)</string>
+<string name="document_import_error_incomplete">Article write was incomplete</string>
+<string name="document_import_error_no_chapter">Select at least one chapter</string>
+<string name="document_import_error_parse">Parse failed</string>
+<string name="document_import_error_write">Write failed</string>
+<string name="document_import_cloze_name">Original cloze</string>
+<string name="document_import_config_name">Document import</string>
+<string name="document_import_default_group">Imported document</string>
+<string name="document_warning_full_only">Full only: cloze is generated locally and Q&amp;A by rules</string>
+<string name="document_warning_missing_full">Full version missing; blanks cannot be restored exactly</string>
+<string name="document_warning_missing_blank_text">The blank PDF has no usable text layer</string>
+<string name="document_warning_answer_unparsed">Answer table format not recognized; using full version only</string>
+<string name="document_warning_page_mismatch">Full page count: %1$d / blank page count: %2$d; aligned page count: %3$d</string>
+<string name="document_warning_not_subsequence">Skipped pages: %1$d — the blank version is not a subsequence of the full version</string>
+<string name="document_warning_low_match">Answer match %1$d%%; check the preview</string>
+<string name="document_warning_geometry">Blank positions detected from layout: %1$d; answers matched: %2$d of %3$d. Verify each chapter\'s blanks.</string>
+<string name="document_groups_title">Article groups</string>
+<string name="document_groups_empty">No groups yet. They are created when you import PDFs via Document group import.</string>
+<string name="document_group_article_count">Articles: %1$d</string>
+<string name="document_group_chars">Chars: %1$d</string>
+<string name="document_group_practice">Practice this group</string>
+<string name="document_group_empty_articles">No articles in this group</string>
+<string name="document_group_filter_ungrouped">Ungrouped</string>
+<string name="document_group_move_title">Move to article group</string>
+<string name="document_group_move_none">Remove from group</string>
+<string name="document_group_delete">Delete group</string>
+<string name="document_group_delete_confirm">Delete group %1$s? The articles will be kept; only the grouping is removed.</string>
+<string name="document_group_rename_failed">The name is duplicated or invalid.</string>
+<string name="retry">Retry</string>
+    <string name="settings_search_alias_knowledge_card">sentence,sentencecard,card,knowledge,qa,q&amp;a,cardtype,cloze,blank,recall,new,first,tap,animation,flip,turn</string>
+<string name="settings_search_alias_handwriting">handwriting,ink,pen,symbol,symbolbar,auto,commit,candidate,recognition</string>
+<string name="settings_search_alias_wrong_ink">wrong,missed,mistake,ink,handwriting,clear,delete,history</string>
+<string name="settings_search_alias_material_library">material,library,builtin,philosophy,western,gaokao,pdf,preview,view</string>
+<string name="qa_card_add">New Q&amp;A card</string>
+<string name="qa_card_edit">Edit Q&amp;A card</string>
+<string name="qa_card_question">Question (cue only)</string>
+<string name="qa_card_question_hint">Write a question that brings the answer to mind</string>
+<string name="qa_card_answer">Answer (to memorize)</string>
+<string name="qa_card_answer_hint">Write what you need to remember</string>
+<string name="qa_card_empty">No custom cards yet. Add a question and its answer to begin.</string>
+    <string name="qa_card_label">Q&amp;A card</string>
+<string name="qa_card_question_announce">Question: %1$s.</string>
+<string name="qa_card_answer_announce">Answer: %1$s.</string>
+<string name="qa_card_pick_question">Q</string>
+<string name="qa_card_pick_answer">A</string>
+<string name="qa_dictation">Q&amp;A Dictation</string>
+<string name="qa_pick_title">Select cards to dictate</string>
+    <string name="qa_pick_article">Cards in this article</string>
+    <string name="qa_pick_empty">No Q&amp;A cards in this article yet</string>
+<string name="qa_progress">Card %1$d / %2$d</string>
+<string name="qa_exit_title">Exit Q&amp;A Dictation</string>
+<string name="qa_exit_body">This Q&amp;A dictation session will not be saved if you exit. Exit anyway?</string>
+<string name="qa_finish_action">Finish session</string>
+<string name="qa_dictation_failed">Scoring failed. Please try again.</string>
+<string name="qa_load_failed">Failed to load Q&amp;A cards. Please try again.</string>
+<string name="a11y_qa_score">Q&amp;A dictation score %1$d</string>
+    <string name="knowledge_card_config_title">Knowledge card configs</string>
+<string name="knowledge_card_config_hint">The current config decides which cards this article practices; without one, sentences are drawn automatically.</string>
+<string name="knowledge_card_config_default_name">Config %1$d</string>
+<string name="knowledge_card_config_new_full">Include all sentences</string>
+<string name="knowledge_card_config_new_blank">Start blank</string>
+<string name="knowledge_card_config_article_missing">Article not found or deleted.</string>
+<string name="knowledge_card_config_empty">No configs yet. By default, sentences are drawn automatically. Create a config to choose sentences and add your own Q&amp;A.</string>
+<string name="knowledge_card_config_copy_name">%1$s copy</string>
+<string name="knowledge_card_config_auto">Use automatic selection</string>
+<string name="knowledge_card_config_rename">Rename config</string>
+<string name="knowledge_card_config_delete">Delete config</string>
+<string name="knowledge_card_config_delete_confirm">Delete config “%1$s”? Custom Q&amp;A cards in it will also be deleted.</string>
+<string name="knowledge_card_config_current">Current</string>
+<string name="knowledge_card_config_card_count">Cards: %1$d</string>
+<string name="knowledge_card_config_set_current">Set as current config</string>
+<string name="knowledge_card_config_duplicate">Duplicate config</string>
+<string name="knowledge_card_config_edit_title">Edit config</string>
+<string name="knowledge_card_config_missing">Config not found or deleted.</string>
+    <string name="knowledge_card_config_editor_hint">Only affects this article\'s knowledge cards; editing answers does not change the article text.</string>
+<string name="knowledge_card_config_empty_deck">This config has no cards yet. Add article sentences or write your own Q&amp;A below.</string>
+<string name="knowledge_card_config_add_from_article">Pick from article</string>
+    <string name="knowledge_card_config_add_custom">New Q&amp;A card</string>
+<string name="knowledge_card_config_pick_title">Choose sentences</string>
+<string name="knowledge_card_config_pick_hint">Select sentences to add; already added sentences cannot be selected again.</string>
+<string name="knowledge_card_config_no_article_sentences">This article has no sentences to add.</string>
+<string name="knowledge_card_config_already_added">Added</string>
+<string name="knowledge_card_config_add_selected">Add selected: %1$d</string>
+    <string name="knowledge_card_config_entry_builtin">Sentence card</string>
+    <string name="knowledge_card_config_entry_custom">Q&amp;A card</string>
+<string name="knowledge_card_config_edit_builtin">Edit sentence card</string>
+    <string name="knowledge_card_config_edit_custom">Edit Q&amp;A card</string>
+<string name="knowledge_card_config_builtin_hint">Both question and answer can be edited; only this config changes, not the article.</string>
+<string name="knowledge_card_config_remove">Remove from config</string>
+<string name="knowledge_card_config_edit_card">Edit this card</string>
+<string name="knowledge_card_config_manage_for_article">Manage this article\'s card configs</string>
+    <string name="qa_card_quick_add_title">Add Q&amp;A card</string>
+<string name="qa_card_quick_add_hint">Tap Q or A to fill in a sentence from this paragraph; both fields can be edited.</string>
+<string name="qa_card_quick_add_paragraph">Sentences in this paragraph</string>
+<string name="qa_card_quick_add_saved">Saved to “%1$s”</string>
+<string name="qa_card_quick_add_body_hint">Long-press any paragraph to add a Q&amp;A card beside the text</string>
+    <string name="knowledge_card_add_requires_article">Open an article first, then add knowledge cards from it</string>
+    <string name="card_kind">Card type</string>
+    <string name="card_kind_qa">Q&amp;A cards</string>
+    <string name="card_kind_sentence">Sentence cards</string>
+    <string name="card_kind_qa_count">Q&amp;A cards %1$d</string>
+    <string name="card_kind_sentence_count">Sentence cards %1$d</string>
+    <string name="card_kind_empty_qa">No Q&amp;A cards in this scope</string>
+    <string name="card_kind_empty_sentence">No sentence cards in this scope</string>
+    <string name="card_kind_empty_body">Switch to the other card type or add cards in Knowledge Card settings.</string>
+    <string name="card_kind_switch_other">Switch to %1$s (%2$d)</string>
+    <string name="card_kind_add_action">Add cards</string>
+    <string name="knowledge_round_complete_qa">All Q&amp;A cards in this round are done</string>
+    <string name="knowledge_round_complete_sentence">All sentence cards in this round are done</string>
+    <string name="knowledge_card_config_convert_to_qa">Convert to Q&amp;A card</string>
 </resources>

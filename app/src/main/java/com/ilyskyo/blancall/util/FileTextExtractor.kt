@@ -54,9 +54,6 @@ class FileExtractException(
  */
 object FileTextExtractor {
 
-    /** 最大支持文件大小 50MB，防止大文件 OOM */
-    private const val MAX_FILE_SIZE = 50L * 1024 * 1024
-
     /** 编码检测采样字节数，避免对大文件全量解码 */
     private const val CHARSET_SAMPLE_SIZE = 4096
 
@@ -87,7 +84,7 @@ object FileTextExtractor {
 
     /**
      * 提取文件文本。suspend 函数，内部切换到 Dispatchers.IO 执行。
-     * 超过 [MAX_FILE_SIZE] 的文件将抛出异常。
+     * 超过 [ImportLimits.maxFileBytes] 的文件将抛出异常。
      */
     suspend fun extractText(context: Context, uri: Uri): String = extractTextWithInfo(context, uri).text
 
@@ -96,7 +93,7 @@ object FileTextExtractor {
 
     /**
      * 提取文件文本 + 图片检测结果。suspend 函数，内部切换到 Dispatchers.IO 执行。
-     * 超过 [MAX_FILE_SIZE] 的文件将抛出异常。
+     * 超过 [ImportLimits.maxFileBytes] 的文件将抛出异常。
      *
      * @param fileNameHint 调用方已知的文件名（如预览页的缓存文件）；为 null 时从 URI 查询。
      *   file:// URI 查不到 DISPLAY_NAME / MIME，不传提示会把 docx/doc 错判成纯文本。
@@ -169,11 +166,11 @@ object FileTextExtractor {
     /** 校验文件大小，超过上限抛出异常 */
     private fun checkFileSize(context: Context, uri: Uri) {
         val size = getFileSize(context, uri)
-        if (size > MAX_FILE_SIZE) {
+        if (size > ImportLimits.maxFileBytes) {
             throw FileExtractException(
                 FileExtractException.Reason.TOO_LARGE,
                 actualMb = size / 1024 / 1024,
-                limitMb = MAX_FILE_SIZE / 1024 / 1024
+                limitMb = ImportLimits.MAX_FILE_BYTES / 1024 / 1024
             )
         }
     }
@@ -183,7 +180,7 @@ object FileTextExtractor {
      * 边读边累计已读字节数，一旦超出 [limit] 立即抛"文件过大"异常。
      *
      * 为什么需要它：[getFileSize] 在 ContentProvider 不提供 SIZE 列时返回 -1，
-     * 此时 [checkFileSize] 的 `size > MAX_FILE_SIZE` 判断会直接放行。这里以 [limit] 作为兜底闸门，
+     * 此时 [checkFileSize] 的 `size > ImportLimits.maxFileBytes` 判断会直接放行。这里以 [limit] 作为兜底闸门，
      * 保证"拿不到尺寸"的文件也不能被整个读进内存——体积闸门不会因此形同虚设。
      */
     private fun readAllBytesLimited(input: InputStream, limit: Long): ByteArray {
@@ -197,7 +194,7 @@ object FileTextExtractor {
                 throw FileExtractException(
                     FileExtractException.Reason.TOO_LARGE,
                     actualMb = limit / 1024 / 1024,
-                    limitMb = MAX_FILE_SIZE / 1024 / 1024
+                    limitMb = ImportLimits.MAX_FILE_BYTES / 1024 / 1024
                 )
             }
             buf.write(tmp, 0, read)
@@ -238,7 +235,7 @@ object FileTextExtractor {
     // ─────────────────── DOCX ───────────────────
 
     private fun extractDocxText(context: Context, uri: Uri): String {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }
             ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "DOCX")
 
         val xmlString = extractDocxXml(bytes)
@@ -306,7 +303,7 @@ object FileTextExtractor {
      * 避免将全部 HTML 内容缓存到内存导致 OOM。
      */
     private fun extractEpubText(context: Context, uri: Uri): String {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }
             ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "EPUB")
 
         val sb = StringBuilder()
@@ -353,7 +350,7 @@ object FileTextExtractor {
     // ─────────────────── HTML ───────────────────
 
     private fun extractHtmlText(context: Context, uri: Uri): String {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }
             ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "HTML")
         val html = String(bytes, detectCharset(bytes))
         return stripHtml(html).trim()
@@ -400,7 +397,7 @@ object FileTextExtractor {
     // ─────────────────── RTF ───────────────────
 
     private fun extractRtfText(context: Context, uri: Uri): String {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }
             ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "RTF")
         val rtf = String(bytes, detectCharset(bytes))
         return stripRtf(rtf).trim()
@@ -508,7 +505,7 @@ object FileTextExtractor {
 
     private fun detectHtmlImages(context: Context, uri: Uri): Boolean {
         return try {
-            context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }?.let { bytes ->
+            context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }?.let { bytes ->
                 String(bytes, detectCharset(bytes)).contains("<img", ignoreCase = true)
             } ?: false
         } catch (_: Exception) {
@@ -518,7 +515,7 @@ object FileTextExtractor {
 
     private fun detectRtfImages(context: Context, uri: Uri): Boolean {
         return try {
-            context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }?.let { bytes ->
+            context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }?.let { bytes ->
                 String(bytes, detectCharset(bytes)).contains("\\pict", ignoreCase = true)
             } ?: false
         } catch (_: Exception) {
@@ -530,7 +527,7 @@ object FileTextExtractor {
 
     /** 提取 .doc 文本 + 图片检测结果。伪装成 .doc 的纯文本/HTML/RTF 会按对应格式兜底解析 */
     private fun extractDocResult(context: Context, uri: Uri): ExtractResult {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }
             ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "DOC")
 
         val streams = try {
@@ -800,7 +797,7 @@ object FileTextExtractor {
     // ─────────────────── 纯文本 + 编码检测 ───────────────────
 
     private fun extractPlainText(context: Context, uri: Uri): String {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, MAX_FILE_SIZE) }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { readAllBytesLimited(it, ImportLimits.maxFileBytes) }
             ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN)
         // 移除 BOM 并 trim，与其他格式保持一致，避免 BOM 占用字符配额导致截断后少一个可见字符
         return String(bytes, detectCharset(bytes)).trimStart('\uFEFF').trim()

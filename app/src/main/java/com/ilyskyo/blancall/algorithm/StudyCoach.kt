@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
  * 1. **未完成练习**：已经开过头，回来练完是成本最低的进展；
  * 2. **到期文章**：真正「到点该还」的内容，按逾期先后；
  * 3. **薄弱篇**：没有到期内容时，补最弱的一篇比泛复习更直接；
- * 4. **句子卡**：穿插性的句级复习；
+ * 4. **知识卡片**：穿插性的卡级复习；
  * 5. **错题集训**：只剩明确错处可练时，把它排上；
  * 6. **每日次数目标**：以上都没有时，用目标补齐一天的节奏。
  * 一次最多 3 条：清单超过三项又会退化成「自己选」。
@@ -76,7 +76,7 @@ object StudyCoach {
         val now: Long,
         val dueArticles: List<DueArticle> = emptyList(),
         val resumables: List<Resumable> = emptyList(),
-        val dueSentenceCount: Int = 0,
+        val dueKnowledgeCardCount: Int = 0,
         val weakestArticleId: Long? = null,
         val weakestArticleTitle: String = "",
         /** 最弱一篇自身的未攻克错处数（薄弱篇卡片的文案） */
@@ -107,8 +107,8 @@ object StudyCoach {
         /** 错题集训 */
         MISTAKE_DRILL,
 
-        /** 句子卡 */
-        SENTENCE_CARDS,
+        /** 知识卡片 */
+        KNOWLEDGE_CARDS,
 
         /** 补齐今天的练习次数 */
         DAILY_GOAL,
@@ -201,11 +201,14 @@ object StudyCoach {
             usedArticleIds += weakId
         }
 
-        if (input.dueSentenceCount > 0 && out.size < 3) {
+        if (input.dueKnowledgeCardCount > 0 && out.size < 3) {
             out += Item(
-                kind = Kind.SENTENCE_CARDS,
-                count = input.dueSentenceCount,
-                estimatedMinutes = max(1, ceil(input.dueSentenceCount * SENTENCE_CARD_MINUTES).toInt()),
+                kind = Kind.KNOWLEDGE_CARDS,
+                count = input.dueKnowledgeCardCount,
+                estimatedMinutes = max(
+                    1,
+                    ceil(input.dueKnowledgeCardCount * KNOWLEDGE_CARD_MINUTES).toInt(),
+                ),
             )
         }
 
@@ -278,10 +281,20 @@ object StudyCoach {
          */
         val enrolled: Map<Long, Long> = emptyMap(),
         val sentenceStates: Map<String, FsrsEngine.CardState> = emptyMap(),
+        /**
+         * 配置卡键 → 所属文章 id。问答卡键形 `s:-<id>:custom` 无法从键里解析文章，
+         * 到期统计与暂停过滤必须靠这张映射；句子卡键可解析，可缺省。
+         */
+        val cardArticleIds: Map<String, Long> = emptyMap(),
+        /**
+         * 已有「当前配置」的文章 id。这些文章只认配置里的卡：
+         * 旧版遗留的句子态键即使仍在，也不能再计入到期数（牌组里已经不展示它了）。
+         */
+        val configuredArticleIds: Set<Long> = emptySet(),
         val template: ReviewTemplate = ReviewTemplate.STANDARD,
         val resumables: List<InProgressPractice> = emptyList(),
-        /** 今日一句的句子键（只读；用于从「全部到期句」里扣除，不触发抽句） */
-        val todaySentenceKey: String? = null,
+        /** 今日知识卡片的记忆键（只读；用于从「全部到期卡」里扣除，不触发抽卡） */
+        val todayKnowledgeCardKey: String? = null,
     )
 
     /** 最弱一篇：与统计页易错榜同一口径（[WeaknessMath.MIN_BLANKS] + 收缩错误率）。 */
@@ -301,10 +314,10 @@ object StudyCoach {
         /** 本地日历日内、但此刻还没到期的篇数 */
         val laterTodayArticleCount: Int,
         val pausedArticleCount: Int,
-        /** 全部到期句（含今日一句）——统计页与通知使用 */
-        val sentenceTotalDue: Int,
-        /** 不含今日一句的到期句——今日计划条目使用 */
-        val sentenceOtherDue: Int,
+        /** 全部到期卡（含今日卡片）——统计页与通知使用 */
+        val knowledgeCardTotalDue: Int,
+        /** 不含今日卡片的到期卡——今日计划条目使用 */
+        val knowledgeCardOtherDue: Int,
         val firstResumable: Resumable?,
         val weakest: Weakest?,
         val mistakeCount: Int,
@@ -321,27 +334,65 @@ object StudyCoach {
         internal val mistakeCount: Int,
         internal val pausedArticleCount: Int,
         internal val allScheduledPaused: Boolean,
-        internal val sentenceDue: List<SentenceDue>,
+        internal val cardDue: List<KnowledgeCardDue.Entry>,
         internal val practiceCountByDate: Map<LocalDate, Int>,
-        internal val todaySentenceKey: String?,
+        internal val todayKnowledgeCardKey: String?,
         internal val secondsPerBlank: Double,
     )
-
-    internal data class SentenceDue(val key: String, val due: Long)
 
     /**
      * 把「取数、过滤、计数」收在一处：所有暂停过滤只在这里做一次。
      *
+     * 拆成若干私有步骤，是为了让「哪一步负责什么」在函数签名上就看得见：
+     * 到期候选、继续练习、最弱一篇、到期卡片、每日次数各算各的，互不借用中间变量。
+     *
      * @param records 全部练习记录（含跨文练习，articleId <= 0）
      * @param resumables 未完成练习扫描器的原始结果（未过滤）
-     * @param todaySentenceKey 今日一句的键；只读，不抽句
+     * @param todayKnowledgeCardKey 今日知识卡片的键；只读，不抽卡
      */
     fun prepare(source: Source, zone: ZoneId = ZoneId.systemDefault()): Prepared {
         val recordsByArticle = source.records.groupBy { it.articleId }
         val articleIds = source.articles.mapTo(HashSet(source.articles.size)) { it.id }
         val pausedIds = source.pauses.keys.filterTo(HashSet()) { it in articleIds }
         val articleById = source.articles.associateBy { it.id }
+        val now = System.currentTimeMillis()
 
+        val dueCandidates = buildDueCandidates(source, pausedIds, recordsByArticle, now, zone)
+        val resumables = buildResumables(source.resumables, articleIds, pausedIds, articleById)
+        val mistakeEntries = MistakeNotebook.entries(source.records, onlyUnresolved = true)
+            .filter { it.articleId <= 0L || it.articleId !in pausedIds }
+        val weakest = weakestOf(source.articles, recordsByArticle, mistakeEntries, pausedIds)
+
+        // 「已排进计划」= 练过的 ∪ 主动加入的：两者都要参与「是否全部暂停」的判定，
+        // 否则只加了计划还没练的文章会让这句结论漏掉它
+        val scheduledIds = (
+            source.states.filterValues { it.reviewCount > 0 }.keys + source.enrolled.keys
+            ).filter { it in articleIds }
+        val allScheduledPaused = scheduledIds.isNotEmpty() && scheduledIds.all { it in pausedIds }
+
+        return Prepared(
+            dueCandidates = dueCandidates,
+            resumables = resumables,
+            weakest = weakest,
+            mistakeCount = mistakeEntries.size,
+            pausedArticleCount = pausedIds.size,
+            allScheduledPaused = allScheduledPaused,
+            cardDue = buildCardDue(source, articleIds, pausedIds),
+            practiceCountByDate = source.records.groupingBy {
+                DayBucket.localDate(it.timestamp, zone)
+            }.eachCount(),
+            todayKnowledgeCardKey = source.todayKnowledgeCardKey,
+            secondsPerBlank = secondsPerBlank(source.records.map { it.duration to it.totalBlanks }),
+        )
+    }
+
+    private fun buildDueCandidates(
+        source: Source,
+        pausedIds: Set<Long>,
+        recordsByArticle: Map<Long, List<PracticeRecord>>,
+        now: Long,
+        zone: ZoneId,
+    ): List<DueArticle> {
         // 到期候选统一走篇级投影；LEGACY 默认与旧口径一致，切换只改 MemoryModelConfig。
         val summaries = ArticleMemoryReads.views(
             articles = source.articles,
@@ -351,7 +402,7 @@ object StudyCoach {
             template = source.template,
             pausedArticleIds = pausedIds,
             enrolledAt = source.enrolled,
-            now = System.currentTimeMillis(),
+            now = now,
             zone = zone,
             model = MemoryModelConfig.model,
         ).associateBy { it.articleId }
@@ -379,59 +430,48 @@ object StudyCoach {
                     records.isNotEmpty(),
             )
         }
-
-        val resumables = source.resumables.asSequence()
-            .filter { it.remaining > 0 && it.articleId in articleIds && it.articleId !in pausedIds }
-            .sortedWith(compareByDescending<InProgressPractice> { it.lastTime }.thenBy { it.articleId })
-            .map { r ->
-                Resumable(
-                    articleId = r.articleId,
-                    title = articleById[r.articleId]?.title.orEmpty(),
-                    mode = r.mode,
-                    answered = r.answered,
-                    total = r.total,
-                    lastTime = r.lastTime,
-                )
-            }
-            .toList()
-
-        val mistakeEntries = MistakeNotebook.entries(source.records, onlyUnresolved = true)
-            .filter { it.articleId <= 0L || it.articleId !in pausedIds }
-        val weakest = weakestOf(source.articles, recordsByArticle, mistakeEntries, pausedIds)
-
-        // 「已排进计划」= 练过的 ∪ 主动加入的：两者都要参与「是否全部暂停」的判定，
-        // 否则只加了计划还没练的文章会让这句结论漏掉它
-        val scheduledIds = (
-            source.states.filterValues { it.reviewCount > 0 }.keys + source.enrolled.keys
-            ).filter { it in articleIds }
-        val allScheduledPaused = scheduledIds.isNotEmpty() && scheduledIds.all { it in pausedIds }
-
-        val sentenceDue = source.sentenceStates.asSequence()
-            .filter { (key, state) ->
-                key.startsWith(SentenceSelector.SENTENCE_KEY_PREFIX) && state.reviewCount > 0
-            }
-            .mapNotNull { (key, state) ->
-                val articleId = SentenceSelector.articleIdOf(key) ?: return@mapNotNull null
-                if (articleId !in articleIds || articleId in pausedIds) return@mapNotNull null
-                SentenceDue(key, state.due)
-            }
-            .toList()
-
-        return Prepared(
-            dueCandidates = dueCandidates,
-            resumables = resumables,
-            weakest = weakest,
-            mistakeCount = mistakeEntries.size,
-            pausedArticleCount = pausedIds.size,
-            allScheduledPaused = allScheduledPaused,
-            sentenceDue = sentenceDue,
-            practiceCountByDate = source.records.groupingBy {
-                DayBucket.localDate(it.timestamp, zone)
-            }.eachCount(),
-            todaySentenceKey = source.todaySentenceKey,
-            secondsPerBlank = secondsPerBlank(source.records.map { it.duration to it.totalBlanks }),
-        )
+        return dueCandidates
     }
+
+    private fun buildResumables(
+        raw: List<InProgressPractice>,
+        articleIds: Set<Long>,
+        pausedIds: Set<Long>,
+        articleById: Map<Long, Article>,
+    ): List<Resumable> = raw.asSequence()
+        .filter { it.remaining > 0 && it.articleId in articleIds && it.articleId !in pausedIds }
+        .sortedWith(compareByDescending<InProgressPractice> { it.lastTime }.thenBy { it.articleId })
+        .map { r ->
+            Resumable(
+                articleId = r.articleId,
+                title = articleById[r.articleId]?.title.orEmpty(),
+                mode = r.mode,
+                answered = r.answered,
+                total = r.total,
+                lastTime = r.lastTime,
+            )
+        }
+        .toList()
+
+    /**
+     * 到期知识卡片的「归属候选」（不按此刻过滤，由 [snapshot] 按 due 判断）。
+     *
+     * 句子卡键可解析文章；问答卡键必须查配置映射，否则会被误丢弃。
+     * 只统计练过的卡（reviewCount>0），新卡不算「到期」。
+     */
+    private fun buildCardDue(
+        source: Source,
+        articleIds: Set<Long>,
+        pausedIds: Set<Long>,
+    ): List<KnowledgeCardDue.Entry> = KnowledgeCardDue.collectAll(
+        states = source.sentenceStates,
+        scope = KnowledgeCardDue.Scope(
+            articleIds = articleIds,
+            pausedArticleIds = pausedIds,
+            configuredArticleIds = source.configuredArticleIds,
+            cardArticleIds = source.cardArticleIds,
+        ),
+    )
 
     /**
      * 按「此刻」重建今日工作：到期只认精确 due，任务流分组才用日历日。
@@ -457,25 +497,25 @@ object StudyCoach {
         val laterToday = prepared.dueCandidates.count { it.due > now && it.due < startTomorrow }
         val overdue = dueNow.count { it.due < startToday }
 
-        val sentenceTotal = prepared.sentenceDue.count { it.due <= now }
-        val todaySentenceDue = prepared.sentenceDue.any {
-            it.due <= now && it.key == prepared.todaySentenceKey
+        val cardTotal = prepared.cardDue.count { it.due <= now }
+        val todayCardDue = prepared.cardDue.any {
+            it.due <= now && it.key == prepared.todayKnowledgeCardKey
         }
-        val sentenceOther = (sentenceTotal - if (todaySentenceDue) 1 else 0).coerceAtLeast(0)
+        val cardOther = (cardTotal - if (todayCardDue) 1 else 0).coerceAtLeast(0)
 
         val todayPracticeCount = prepared.practiceCountByDate[today] ?: 0
         val firstResumable = prepared.resumables.firstOrNull()
         val weakest = prepared.weakest
         val mistakeCount = prepared.mistakeCount
         val hasOtherContent = dueNow.isNotEmpty() || firstResumable != null ||
-            weakest != null || mistakeCount > 0 || sentenceOther > 0
+            weakest != null || mistakeCount > 0 || cardOther > 0
         val effectiveGoal = if (prepared.allScheduledPaused && !hasOtherContent) 0 else dailyPracticeGoal
 
         val input = Input(
             now = now,
             dueArticles = dueNow,
             resumables = prepared.resumables,
-            dueSentenceCount = sentenceOther,
+            dueKnowledgeCardCount = cardOther,
             weakestArticleId = weakest?.articleId,
             weakestArticleTitle = weakest?.title.orEmpty(),
             weakMistakeCount = weakest?.mistakeCount ?: 0,
@@ -493,8 +533,8 @@ object StudyCoach {
             overdueArticleCount = overdue,
             laterTodayArticleCount = laterToday,
             pausedArticleCount = prepared.pausedArticleCount,
-            sentenceTotalDue = sentenceTotal,
-            sentenceOtherDue = sentenceOther,
+            knowledgeCardTotalDue = cardTotal,
+            knowledgeCardOtherDue = cardOther,
             firstResumable = firstResumable,
             weakest = weakest,
             mistakeCount = mistakeCount,
@@ -601,14 +641,14 @@ object StudyCoach {
             }
         }
 
-        val cardCount = if (ids.isEmpty() && input.dueSentenceCount > 0) {
-            (cap / SENTENCE_CARD_MINUTES).toInt()
+        val cardCount = if (ids.isEmpty() && input.dueKnowledgeCardCount > 0) {
+            (cap / KNOWLEDGE_CARD_MINUTES).toInt()
                 .coerceAtLeast(1)
-                .coerceAtMost(input.dueSentenceCount)
+                .coerceAtMost(input.dueKnowledgeCardCount)
         } else {
             0
         }
-        if (cardCount > 0) estimated = cardCount * SENTENCE_CARD_MINUTES
+        if (cardCount > 0) estimated = cardCount * KNOWLEDGE_CARD_MINUTES
         return Budget(
             articleIds = ids.toList(),
             sentenceCardCount = cardCount,
@@ -722,7 +762,7 @@ object StudyCoach {
     private const val MAX_ITEMS = 3
     private const val MAX_BUDGET_MINUTES = 180
     private const val BUDGET_FILL_RATIO = 0.85
-    private const val SENTENCE_CARD_MINUTES = 0.4
+    private const val KNOWLEDGE_CARD_MINUTES = 0.4
     private const val MISTAKE_DRILL_MINUTES = 0.5
     private const val LAPSE_REASON_THRESHOLD = 2
     private const val LONG_GAP_THRESHOLD_DAYS = 7
@@ -752,14 +792,14 @@ object StudyCoach {
     /**
      * 倒排只给「正常 / 落后」两态：精确到篇的预测在题库变化时必然失准，
      * 一旦给了数字，用户会拿它当承诺。容量 = 每日目标次数（未设时按 3 次），
-     * 句子每 10 句折算一篇的练习量，错题每 10 条折算一篇。
+     * 知识卡片每 10 张折算一篇的练习量，错题每 10 条折算一篇。
      */
     private fun examPace(input: Input, daysLeft: Int?): ExamPace {
         if (daysLeft == null || daysLeft < 0) return ExamPace.NONE
         val dailyCapacity = if (input.dailyPracticeGoal > 0) input.dailyPracticeGoal else DEFAULT_DAILY_CAPACITY
         val capacity = dailyCapacity.toLong() * max(1, daysLeft)
         val backlog = input.dueArticles.size.toLong() +
-            ceil(input.dueSentenceCount / 10.0).toLong() +
+            ceil(input.dueKnowledgeCardCount / 10.0).toLong() +
             ceil(input.mistakeCount / 10.0).toLong()
         return if (backlog > capacity) ExamPace.BEHIND else ExamPace.ON_TRACK
     }

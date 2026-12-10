@@ -188,6 +188,8 @@ fun AnswerInputField(
     else remember(script) { HandwritingRecognizer.hasLatinModel(engineContext) }
     val engineAvailable = libReady && scriptModelAvailable
     val handwritingMode by AppPrefs.handwritingInputEnabledFlow.collectAsStateWithLifecycle()
+    // 设置页可关掉切换入口；关掉只隐藏胶囊，不影响 handwritingMode 的持久值
+    val modeSwitchVisible by AppPrefs.handwritingModeSwitchFlow.collectAsStateWithLifecycle()
     // 笔设备存在性：无笔 ⇒ 手指书写（触屏仿造）。仅用于文案；书写行为由 InkBoardView
     // 在落笔时刻读取 StylusPresence.isPresent 判定（热插拔下一笔生效）。
     val stylusPresent by StylusPresence.present.collectAsStateWithLifecycle()
@@ -209,8 +211,10 @@ fun AnswerInputField(
     // 若在这里也拦截，会出现「笔点了 A 卡、书写板却出现在 B 卡」的错位。
     val penToHandwriting = engineAvailable && enabled && allowHandwritingSwitch && !handwritingCompact
 
-    // 「手写/键盘」切换按钮：紧凑卡不渲染（十几个空各挂一个胶囊既是噪音，也撑高每张卡）
-    val showModeSwitch = allowHandwritingSwitch && engineAvailable && !compactHandwriting
+    // 「手写/键盘」切换按钮：紧凑卡不渲染（十几个空各挂一个胶囊既是噪音，也撑高每张卡）；
+    // 设置页关掉后同样隐藏，输入方式沿用最后一次的选择
+    val showModeSwitch =
+        allowHandwritingSwitch && engineAvailable && !compactHandwriting && modeSwitchVisible
 
     Column(modifier = modifier.animateContentSize(Motion.contentSize())) {
         // ── 输入区：键盘 / 手写（完整书写板）/ 手写（紧凑只读行）──

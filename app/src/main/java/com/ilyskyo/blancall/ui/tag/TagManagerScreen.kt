@@ -3,6 +3,9 @@
 
 package com.ilyskyo.blancall.ui.tag
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.StateSwap
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import android.widget.Toast
@@ -29,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,6 +88,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /** 行高 56dp + 行距 8dp（拖动换位的步长基准，固定常量保证算法与视觉一致） */
 private val TAG_ROW_HEIGHT = 56.dp
@@ -104,14 +109,21 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
     val scope = rememberCoroutineScope()
     val haptic = rememberConfirmHaptic()
 
-    // 首次进入 priming（IO 读盘 → 发布 StateFlow）
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { store.snapshot() }
-    }
+    // 首次进入 priming（IO 读盘 → 发布 StateFlow）；就绪前空标签表不代表真实空态
+    val tagsReady = rememberDataReady(
+        load = { withContext(Dispatchers.IO) { store.snapshot() } },
+        hasStoredData = { store.data.value.tags.isNotEmpty() },
+        hasObservedData = { data.tags.isNotEmpty() },
+    )
 
     // 跨文复习快捷入口需要文章实况（标签下文章 id 与现存文章对账）
     val articleViewModel: ArticleViewModel = viewModel()
     val articles by articleViewModel.articles.collectAsState()
+    val articlesReady = rememberDataReady(
+        load = { articleViewModel.awaitLoaded() },
+        hasStoredData = { articleViewModel.loadedArticlesSnapshot().isNotEmpty() },
+        hasObservedData = { articles.isNotEmpty() },
+    )
 
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Tag?>(null) }
@@ -178,7 +190,7 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
         if (ids.size < 2) {
             Toast.makeText(context, crossReviewTooFew, Toast.LENGTH_SHORT).show()
         } else {
-            navController.navigate("cross/${ids.joinToString(",")}")
+            navController.navigate(AppRoutes.cross(ids))
         }
     }
 
@@ -193,7 +205,8 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
+                // 列表视口直达屏幕底边，不预留底部 padding
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp),
         ) {
             // ── 顶栏：返回 + 标题 + 新建 ──
             Row(
@@ -202,12 +215,8 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(com.ilyskyo.blancall.R.string.tags_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 GlassButton(
@@ -225,14 +234,24 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
             Spacer(Modifier.height(10.dp))
 
             StateSwap(
-                targetState = if (data.tags.isEmpty()) 0 else 1,
+                targetState = when {
+                    !tagsReady -> 2
+                    data.tags.isEmpty() -> 0
+                    else -> 1
+                },
                 modifier = Modifier.weight(1f),
                 label = "tagListState"
             ) { state ->
                 when (state) {
-                    // 空态与列表两态今天都是硬切：新建第一个标签时整块空态瞬间换成列表。
-                    // weight(1f) 提到 swap 外层（AnimatedContent 直接子层里 weight 会失效），
-                    // 臂内改 fillMaxSize —— 槽位高度与改前逐像素相同。
+                    // 读盘未完成：空标签表只是初值，不能显示「还没有标签」
+                    2 -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.width(28.dp).height(28.dp))
+                        }
+                    }
                     0 -> {
                     // ── 空态 ──
                     Column(
@@ -369,7 +388,7 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
                                     GlassMenuItem(
                                         onClick = {
                                             menuFor = null
-                                            navController.navigate("tag/${tag.id}")
+                                            navController.navigate(AppRoutes.tag(tag.id))
                                         },
                                         label = { Text(stringResource(com.ilyskyo.blancall.R.string.view_tag)) },
                                     )
@@ -488,7 +507,14 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    if (articles.isEmpty()) {
+                    if (!articlesReady) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                        }
+                    } else if (articles.isEmpty()) {
                         Text(
                             stringResource(com.ilyskyo.blancall.R.string.no_articles),
                             style = MaterialTheme.typography.bodyMedium,

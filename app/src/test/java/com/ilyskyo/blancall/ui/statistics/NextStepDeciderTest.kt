@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.statistics
@@ -82,18 +82,18 @@ class NextStepDeciderTest {
                 weakestArticleId = 42L,
                 weakestArticleTitle = "弱",
                 weakMistakeCount = 5,
-                dueSentenceCount = 10,
+                dueKnowledgeCardCount = 10,
             )
         )
         assertEquals(NextStep.WeaknessDrill(42L), NextStepDecider.fromPlan(plan))
     }
 
     @Test
-    fun `句子卡映射到SentenceCards并带上句数`() {
+    fun `知识卡片映射到KnowledgeCards并带上卡数`() {
         val plan = StudyCoach.buildPlan(
-            StudyCoach.Input(now = now, dueSentenceCount = 10, mistakeCount = 5)
+            StudyCoach.Input(now = now, dueKnowledgeCardCount = 10, mistakeCount = 5)
         )
-        assertEquals(NextStep.SentenceCards(10), NextStepDecider.fromPlan(plan))
+        assertEquals(NextStep.KnowledgeCards(10), NextStepDecider.fromPlan(plan))
     }
 
     @Test

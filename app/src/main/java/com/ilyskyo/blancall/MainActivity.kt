@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall
 
+import com.ilyskyo.blancall.ui.navigation.notificationRoute
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -322,21 +324,8 @@ class MainActivity : ComponentActivity() {
             PracticeLiveUpdate.hasActiveSession(articleId)
         ) return
 
-        // 用 NotificationHelper 里的常量，不写裸字符串：通知塞的是什么、这里就得认什么，
-        // 两边各写一份字面量时，改了一边就会**静默**退回首页（用户点了通知落在首页，看不出是 bug）。
-        val route = when (navAction) {
-            NotificationHelper.NAV_PRACTICE ->
-                if (articleId > 0) "practice/$articleId" else "home"
-            // 练习进行中：resume=true 才会从 practice_state 恢复答题现场，而不是重新开始
-            NotificationHelper.NAV_RESUME_PRACTICE ->
-                if (articleId > 0) "practice/$articleId?resume=true" else "home"
-            NotificationHelper.NAV_SENTENCE_CARDS -> "sentence_cards"
-            NotificationHelper.NAV_STUDY_TASK ->
-                if (articleId > 0) "study_task/$articleId" else "study_flow"
-            // 旧版本发出去的通知里可能还留着这个值（PendingIntent 会在系统里存很久），保留映射
-            "statistics" -> if (articleId > 0) "statistics/$articleId" else "overview"
-            else -> "home"
-        }
+        // 映射逻辑在 ui/navigation/NotificationRouteMapping.kt：纯函数，单测覆盖每个动作分支。
+        val route = notificationRoute(navAction = navAction, articleId = articleId)
         NavigationDispatcher.navigate(route)
     }
 

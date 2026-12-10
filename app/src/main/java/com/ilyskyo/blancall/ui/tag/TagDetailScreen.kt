@@ -1,7 +1,9 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.tag
+
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +62,7 @@ import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 标签主页：一个标签的「文章 + 学习数据 + 出口」。
@@ -109,8 +112,7 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         AmbientBackground()
@@ -132,17 +134,13 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                     TagDot(tag = TagChipUi(tag.name, tag.color, tag.id), size = 10.dp)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(
+                TopBarTitle(
                     text = tag?.name ?: stringResource(R.string.tag),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (tag != null) {
                     GlassButton(
-                        onClick = { navController.navigate("tag_manager?tagId=$tagId") },
+                        onClick = { navController.navigate(AppRoutes.tagManager(tagId)) },
                         modifier = Modifier.heightIn(min = 40.dp),
                     ) {
                         Text(
@@ -203,7 +201,7 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                                         onClick = {
                                             val ids = memberArticles.map { it.id }
                                             if (ids.size >= 2) {
-                                                navController.navigate("cross/${ids.joinToString(",")}")
+                                                navController.navigate(AppRoutes.cross(ids))
                                             }
                                         },
                                         enabled = memberArticles.size >= 2,
@@ -216,11 +214,11 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                                         )
                                     }
                                     GlassButton(
-                                        onClick = { navController.navigate("sentence_cards?tagId=$tagId") },
+                                        onClick = { navController.navigate(AppRoutes.knowledgeCards(tagId = tagId)) },
                                         modifier = Modifier.weight(1f).height(40.dp),
                                     ) {
                                         Text(
-                                            stringResource(R.string.sentence_cards),
+                                            stringResource(R.string.knowledge_cards),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -252,7 +250,7 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                                     )
                                     Spacer(Modifier.height(12.dp))
                                     GlassButton(
-                                        onClick = { navController.navigate("tag_manager?tagId=$tagId") },
+                                        onClick = { navController.navigate(AppRoutes.tagManager(tagId)) },
                                     ) {
                                         Text(
                                             stringResource(R.string.manage_short),
@@ -280,7 +278,7 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                         items(memberArticles, key = { it.id }) { article ->
                             TagArticleRow(
                                 article = article,
-                                onOpen = { navController.navigate("reader/${article.id}") },
+                                onOpen = { navController.navigate(AppRoutes.reader(article.id)) },
                                 onPractice = {
                                     pendingPracticeArticleId = article.id
                                     practiceButtonRect = Rect.Zero
@@ -314,10 +312,13 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
             if (pendingPracticeArticleId > 0L) {
                 when (selection) {
                     is PickerSelection.Base -> navController.navigate(
-                        "practice/$pendingPracticeArticleId?mode=${selection.mode.name}"
+                        AppRoutes.practice(pendingPracticeArticleId, mode = selection.mode.name)
                     )
                     PickerSelection.Custom -> navController.navigate(
-                        "custom_cloze_list/$pendingPracticeArticleId?pick=true"
+                        AppRoutes.customClozeList(pendingPracticeArticleId, pick = true)
+                    )
+                    PickerSelection.QaDictation -> navController.navigate(
+                        AppRoutes.qaDictation(pendingPracticeArticleId)
                     )
                 }
             }

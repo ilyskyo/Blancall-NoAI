@@ -43,6 +43,9 @@ class ReminderStateStore private constructor(private val file: File) {
         private const val TAG = "ReminderStateStore"
         private const val CURRENT_VERSION = 1
 
+        /** 旧版原因名（仅用于读盘迁移，禁止再写入）。 */
+        private const val LEGACY_REASON_SENTENCE_CARD_DUE = "SentenceCardDue"
+
         @Volatile
         private var instance: ReminderStateStore? = null
 
@@ -93,7 +96,7 @@ class ReminderStateStore private constructor(private val file: File) {
         root.optJSONArray("sent")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val name = arr.optString(i, "")
-                if (name.isNotBlank()) sent.add(name)
+                if (name.isNotBlank()) sent.add(migrateReasonName(name))
             }
         }
         return Cache(day, sent)
@@ -105,6 +108,13 @@ class ReminderStateStore private constructor(private val file: File) {
             if (!file.renameTo(dst)) file.copyTo(dst, overwrite = true)
         } catch (_: Exception) { /* 保留失败不影响主流程 */ }
     }
+
+    /**
+     * 旧原因名迁移：`SentenceCardDue` 已更名为 `KnowledgeCardDue`。
+     * 去重表存的是枚举名，不迁移会让同一天已发过的提醒在升级后再发一次。
+     */
+    private fun migrateReasonName(name: String): String =
+        if (name == LEGACY_REASON_SENTENCE_CARD_DUE) ReminderReason.KnowledgeCardDue.name else name
 
     /**
      * 该原因今天是否还该发。

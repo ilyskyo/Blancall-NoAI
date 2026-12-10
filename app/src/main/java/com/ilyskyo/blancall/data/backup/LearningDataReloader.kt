@@ -5,6 +5,7 @@ package com.ilyskyo.blancall.data.backup
 
 import android.content.Context
 import com.ilyskyo.blancall.data.repository.AchievementTimelineStore
+import com.ilyskyo.blancall.data.repository.ArticleGroupStore
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.MaskConfigStore
@@ -22,7 +23,7 @@ import com.ilyskyo.blancall.data.repository.RecordRepository
  * `LearningDataReloaderTest` 钉死两份清单相等：新增备份文件而忘配重载动作（或反之）会直接红。
  *
  * ## 为什么一半文件没有动作
- * 这些 Store 的读取路径本就是「每次读盘」（TagStore / CustomClozeStore / SentenceCardStore）
+ * 这些 Store 的读取路径本就是「每次读盘」（TagStore / CustomClozeStore / KnowledgeCardStore）
  * 或带磁盘指纹校验的缓存（HomeLayoutStore：mtime+size 变了自动失效），文件被替换后它们
  * 天然读到新数据。它们仍必须进 [NO_ACTION_FILES] 清单 —— 占位本身是「已核查、不需要动作」的证据。
  *
@@ -42,16 +43,21 @@ internal object LearningDataReloader {
         "exam_goal.json",
         // 外观镜像：恢复后必须重读，否则界面还挂着旧主题，直到下次冷启动
         "appearance.json",
+        // 文章组：StateFlow 里存着内存快照；只「读盘」不够，恢复后要主动刷新一次，
+        // 否则列表页的组筛选/组名会停在旧数据直到重新进入页面。
+        "article_groups.json",
     )
 
     /** 已核查「无需动作」的文件：读取即读盘，或缓存带磁盘指纹自动失效 */
     internal val NO_ACTION_FILES = setOf(
         // CustomClozeStore：每次 readRoot() 读盘
         "custom_cloze.json",
+        // KnowledgeCardConfigStore：每次操作都重新读盘
+        "knowledge_card_configs.json",
         // HomeLayoutStore：cachedCards 由 mtime+size 指纹校验，盘变即失效
         "home_layout.json",
-        // SentenceCardStore：每次 readLocked() 读盘
-        "sentence_card.json",
+        // KnowledgeCardStore：每次 readLocked() 读盘
+        "knowledge_card.json",
         // TagStore：每次 readDataLocked() 读盘
         "tags.json",
     )
@@ -88,6 +94,7 @@ internal object LearningDataReloader {
         attempt { AchievementTimelineStore.getInstance(filesDir).reload() }
         attempt { com.ilyskyo.blancall.ui.theme.ReminderPrefs.reloadExamGoal() }
         attempt { com.ilyskyo.blancall.ui.theme.AppearanceStore.reload() }
+        attempt { ArticleGroupStore.getInstance(filesDir).snapshot() }
         return failures
     }
 }

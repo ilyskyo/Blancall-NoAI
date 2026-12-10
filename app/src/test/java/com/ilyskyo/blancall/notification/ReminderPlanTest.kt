@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.notification
@@ -23,10 +23,10 @@ class ReminderPlanTest {
         dailyGoal: Int = 0,
         dueArticleCount: Int = 0,
         dueNewArticleCount: Int = 0,
-        dueSentenceCount: Int = 0,
+        dueKnowledgeCardCount: Int = 0,
         firstDueArticleId: Long = -1L,
         firstNewArticleId: Long = -1L,
-        sentenceCardPracticedToday: Boolean = true,
+        knowledgeCardPracticedToday: Boolean = true,
         hasIncompletePractice: Boolean = false,
         incompleteArticleId: Long = -1L,
         incompleteRemaining: Int = 0,
@@ -46,10 +46,10 @@ class ReminderPlanTest {
         dailyGoal = dailyGoal,
         dueArticleCount = dueArticleCount,
         dueNewArticleCount = dueNewArticleCount,
-        dueSentenceCount = dueSentenceCount,
+        dueKnowledgeCardCount = dueKnowledgeCardCount,
         firstDueArticleId = firstDueArticleId,
         firstNewArticleId = firstNewArticleId,
-        sentenceCardPracticedToday = sentenceCardPracticedToday,
+        knowledgeCardPracticedToday = knowledgeCardPracticedToday,
         hasIncompletePractice = hasIncompletePractice,
         incompleteArticleId = incompleteArticleId,
         incompleteRemaining = incompleteRemaining,
@@ -99,7 +99,7 @@ class ReminderPlanTest {
 
     @Test
     fun `到期句也算到期复习`() {
-        val plans = decide(hasStudiedToday = false, dueSentenceCount = 3)
+        val plans = decide(hasStudiedToday = false, dueKnowledgeCardCount = 3)
         assertEquals(listOf(ReminderReason.DueReview), plans.map { it.reason })
         assertEquals(3, plans.single().count)
     }
@@ -247,7 +247,7 @@ class ReminderPlanTest {
         assertTrue("有今日目标待办时不该发连续学习：$plans", plans.none { it.reason == ReminderReason.StreakContinue })
     }
 
-    // ── R7 SentenceCardDue ──
+    // ── R7 KnowledgeCardDue ──
 
     @Test
     fun `句子卡只在没有任何其他提醒时才发`() {
@@ -255,9 +255,9 @@ class ReminderPlanTest {
             hasStudiedToday = true,
             todayCount = 3,
             dailyGoal = 3,
-            sentenceCardPracticedToday = false,
+            knowledgeCardPracticedToday = false,
         )
-        assertEquals(listOf(ReminderReason.SentenceCardDue), plans.map { it.reason })
+        assertEquals(listOf(ReminderReason.KnowledgeCardDue), plans.map { it.reason })
     }
 
     @Test
@@ -265,10 +265,10 @@ class ReminderPlanTest {
         val plans = decide(
             hasStudiedToday = true,
             dueArticleCount = 1,
-            sentenceCardPracticedToday = false,
-            dueSentenceCount = 2,
+            knowledgeCardPracticedToday = false,
+            dueKnowledgeCardCount = 2,
         )
-        assertTrue("句子卡不该与到期复习同时发：$plans", plans.none { it.reason == ReminderReason.SentenceCardDue })
+        assertTrue("句子卡不该与到期复习同时发：$plans", plans.none { it.reason == ReminderReason.KnowledgeCardDue })
     }
 
     @Test
@@ -279,7 +279,7 @@ class ReminderPlanTest {
             todayCount = 3,
             dailyGoal = 3,
             weakCount = 2,
-            sentenceCardPracticedToday = false,
+            knowledgeCardPracticedToday = false,
         )
         assertEquals(listOf(ReminderReason.WeakContent), plans.map { it.reason })
     }
@@ -289,9 +289,9 @@ class ReminderPlanTest {
         val plans = decide(
             hasStudiedToday = true,
             streakDays = 3,
-            sentenceCardPracticedToday = true,
+            knowledgeCardPracticedToday = true,
         )
-        assertTrue(plans.none { it.reason == ReminderReason.SentenceCardDue })
+        assertTrue(plans.none { it.reason == ReminderReason.KnowledgeCardDue })
         assertEquals("句子卡无需提示时才轮到连续学习", listOf(ReminderReason.StreakContinue), plans.map { it.reason })
     }
 
@@ -525,7 +525,7 @@ class ReminderPlanTest {
         val plans = decide(
             hasStudiedToday = false,
             dueArticleCount = snap.dueArticleCount,
-            dueSentenceCount = snap.sentenceTotalDue,
+            dueKnowledgeCardCount = snap.knowledgeCardTotalDue,
             hasIncompletePractice = snap.firstResumable != null,
             weakCount = snap.mistakeCount,
         )

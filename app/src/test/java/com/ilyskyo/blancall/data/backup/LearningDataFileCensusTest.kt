@@ -37,7 +37,9 @@ class LearningDataFileCensusTest {
         "ai_history/" to "AI 会话逐条落盘在子目录，按设计不备份",
         "ai_analysis/" to "AI 训练分析逐条落盘在子目录，按设计不备份",
         "reminder_state.json" to "通知去重状态（今天已发过哪几条提醒），按设备时区日历天失效；" +
-            "它是瞬时状态不是学习数据，备份/恢复它没有意义（换机当天顶多多收一条提醒）"
+            "它是瞬时状态不是学习数据，备份/恢复它没有意义（换机当天顶多多收一条提醒）",
+        "sentence_card_configs.json" to "开发期旧文件名：仅用于一次性复制迁移到 knowledge_card_configs.json，不是当前学习数据",
+        "sentence_card.json" to "开发期旧文件名：仅用于一次性复制迁移到 knowledge_card.json，不是当前学习数据"
     )
 
     /** 按前缀收集的「每篇一个文件」族（collectBackupFiles 用 startsWith 收，不按整名登记） */

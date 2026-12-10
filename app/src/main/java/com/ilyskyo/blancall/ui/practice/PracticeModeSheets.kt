@@ -78,10 +78,10 @@ private val ModeRowPressedDark = Color(0x1FFFFFFF)
 /**
  * 模式行左侧的图形（自绘，非 emoji）。
  *
- * 四个都取**具体物象**：两行文字、词块、纸页、滑块 —— 对应 McDougall et al. (2000)
+ * 五个都取**具体物象**：两行文字、词块、纸页、问号、滑块 —— 对应 McDougall et al. (2000)
  * 「具体图标在首次使用时优于抽象图标」的结论。
  */
-internal enum class ModeGlyph { SENTENCE, WORD, REVERSE, CUSTOM }
+internal enum class ModeGlyph { SENTENCE, WORD, REVERSE, QA, CUSTOM }
 
 @Composable
 private fun ModeGlyphIcon(glyph: ModeGlyph, tint: Color) {
@@ -120,6 +120,20 @@ private fun ModeGlyphIcon(glyph: ModeGlyph, tint: Color) {
                 )
                 drawLine(tint, Offset(w * 0.33f, h * 0.40f), Offset(w * 0.67f, h * 0.40f), sw * 0.85f, cap)
                 drawLine(tint, Offset(w * 0.33f, h * 0.60f), Offset(w * 0.55f, h * 0.60f), sw * 0.85f, cap)
+            }
+            // 问号 —— 「先问，再默写答案」
+            ModeGlyph.QA -> {
+                drawArc(
+                    color = tint,
+                    startAngle = 200f,
+                    sweepAngle = 160f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.26f, h * 0.14f),
+                    size = Size(w * 0.48f, h * 0.42f),
+                    style = Stroke(width = sw, cap = cap)
+                )
+                drawLine(tint, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.50f, h * 0.70f), sw, cap)
+                drawCircle(tint, radius = sw * 1.15f, center = Offset(w * 0.50f, h * 0.84f))
             }
             // 两条滑块 —— 「按文章自定义配置」
             ModeGlyph.CUSTOM -> {

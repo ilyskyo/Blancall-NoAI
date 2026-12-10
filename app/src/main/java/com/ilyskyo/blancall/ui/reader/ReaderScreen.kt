@@ -1,7 +1,9 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.reader
+
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import android.widget.Toast
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
@@ -20,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -57,6 +61,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -65,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.shadow
@@ -94,6 +103,7 @@ import com.ilyskyo.blancall.algorithm.TextStatistics
 import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.data.repository.CustomClozeStore
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
 import com.ilyskyo.blancall.data.repository.RecordRepository
 import com.ilyskyo.blancall.data.repository.StatsRepository
 import com.ilyskyo.blancall.data.repository.OneShotCloze
@@ -109,12 +119,15 @@ import com.ilyskyo.blancall.ui.common.TagChipRow
 import com.ilyskyo.blancall.ui.common.toChipUis
 import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.home.QuickAddQaSheet
+import com.ilyskyo.blancall.ui.home.addQaCardToArticleConfig
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.tag.TagPickerSheet
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.viewmodel.ArticleViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
@@ -178,6 +191,9 @@ fun ReaderScreen(
         TagOps.tagsByArticle(tagData).mapValues { (_, list) -> list.toChipUis() }
     }
     var showTagPicker by remember { mutableStateOf(false) }
+    // 句子卡片配置：长按段落就地加问答卡；⋮ 菜单进入本文配置管理
+    val sentenceConfigStore = remember { KnowledgeCardConfigStore.getInstance(context.filesDir) }
+    var qaParagraph by remember { mutableStateOf<String?>(null) }
 
     // 兜底（先注册、优先级低）：PredictiveBackHandler 在个别系统/场景下可能不拦截，
     // 保证编辑/阅读模式下返回键一定能退出当前模式，而不是直接退出页面
@@ -443,29 +459,14 @@ fun ReaderScreen(
                                 runCatching { titleFocusRequester.requestFocus() }
                             }
                         } else {
-                            Text(
+                            // 标题永不省略：完整文本单行排版，切口用渐隐示意，
+                            // 溢出时可横向拖动查看（同一 Text 节点平移，无字形替换）
+                            HeaderScrollingTitle(
                                 text = art.title,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = titleFontSize,
-                                    lineHeight = titleFontSize
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    // 命中区就是字形本身（顶栏高度由右侧两行决定，撑高会连带改标题字号），
-                                    // 所以只给长按、不额外拉大触控区
-                                    .pointerInput(art.id) {
-                                        detectTapGestures(onLongPress = { enterTitleEdit() })
-                                    }
-                                    .semantics {
-                                        onLongClick(label = titleEditLabel) {
-                                            enterTitleEdit()
-                                            true
-                                        }
-                                    }
+                                fontSize = titleFontSize,
+                                onLongPress = enterTitleEdit,
+                                longPressLabel = titleEditLabel,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
@@ -508,10 +509,21 @@ fun ReaderScreen(
                             GlassMenuItem(
                                 onClick = {
                                     showMoreMenu = false
-                                    navController.navigate("custom_cloze_list/${art.id}")
+                                    navController.navigate(AppRoutes.customClozeList(art.id))
                                 },
                                 label = {
                                     Text(stringResource(com.ilyskyo.blancall.R.string.custom_cloze), style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            )
+                            // 句子卡片配置：每篇文章多套卡组（原句 + 自定义问答）
+                            GlassMenuItem(
+                                onClick = {
+                                    showMoreMenu = false
+                                    navController.navigate(AppRoutes.knowledgeCardConfigs(art.id))
+                                },
+                                label = {
+                                    Text(stringResource(com.ilyskyo.blancall.R.string.knowledge_card_config_title), style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface)
                                 }
                             )
@@ -616,9 +628,32 @@ fun ReaderScreen(
                                     ),
                                     fontFamily = readingFontFamily,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .pointerInput(art.id, index) {
+                                            detectTapGestures(
+                                                onLongPress = { qaParagraph = para }
+                                            )
+                                        }
+                                        .semantics {
+                                            onLongClick(
+                                                label = resources.getString(
+                                                    com.ilyskyo.blancall.R.string.qa_card_quick_add_title
+                                                )
+                                            ) {
+                                                qaParagraph = para
+                                                true
+                                            }
+                                        }
                                 )
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                stringResource(com.ilyskyo.blancall.R.string.qa_card_quick_add_body_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -783,7 +818,7 @@ fun ReaderScreen(
             ) {
                 val statsLabel = stringResource(com.ilyskyo.blancall.R.string.reader_stats)
                 val modeLabel = stringResource(com.ilyskyo.blancall.R.string.reader_mode)
-                val sentenceLabel = stringResource(com.ilyskyo.blancall.R.string.reader_sentence_cards)
+                val sentenceLabel = stringResource(com.ilyskyo.blancall.R.string.reader_knowledge_cards)
                 val practiceLabel = stringResource(com.ilyskyo.blancall.R.string.reader_start_practice)
                 // 整排共用一个字号：逐个自适应会让长标签单独缩小（日文「読書モード」比「学習統計」多一个字），
                 // 一排里同时出现两三种字号。按真实槽宽量出「所有标签都能单行放下」的最大字号后全排统一。
@@ -808,15 +843,15 @@ fun ReaderScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassActionItem(statsLabel, actionLabelSize, Modifier.weight(1f), enabled = barVisible) {
-                        navController.navigate("statistics/${art.id}")
+                        navController.navigate(AppRoutes.statistics(art.id))
                     }
                     GlassActionItem(modeLabel, actionLabelSize, Modifier.weight(1f), enabled = barVisible) {
                         readingMode = true
                     }
-                    // 句子卡：进入句子卡片大卡片界面（沿用既有 sentence_cards 全局入口路由；
+                    // 知识卡片：进入知识卡片大卡片界面（沿用既有 knowledge_cards 全局入口路由；
                     // 无触点锚点时浮起转场自动回退默认动画，不会错乱）
                     GlassActionItem(sentenceLabel, actionLabelSize, Modifier.weight(1f), enabled = barVisible) {
-                        navController.navigate("sentence_cards?articleId=${art.id}")
+                        navController.navigate(AppRoutes.knowledgeCards(articleId = art.id))
                     }
                     GlassActionItem(
                         practiceLabel,
@@ -899,12 +934,12 @@ fun ReaderScreen(
                                 mode = "SENTENCE",
                             )
                             val token = OneShotCloze.put(art.id, cfg, ReviewSource.MASK_TO_CLOZE)
-                            navController.navigate("practice/${art.id}?mode=SENTENCE&oneShot=$token")
+                            navController.navigate(AppRoutes.practice(art.id, mode = "SENTENCE", oneShot = token))
                         }
                     },
                     // 「练这一段」面板里的挖空方式：整篇按该方式开练（与底部「开始练习」同一入口）
                     onPracticeMode = { mode ->
-                        navController.navigate("practice/${art.id}?mode=${mode.name}")
+                        navController.navigate(AppRoutes.practice(art.id, mode = mode.name))
                     }
                 )
             }
@@ -915,7 +950,7 @@ fun ReaderScreen(
     AnimatedOverlayPresence(target = article.takeIf { showDeleteDialog }) { art ->
         DeleteConfirmDialog(
             title = stringResource(com.ilyskyo.blancall.R.string.confirm_delete_title),
-            message = stringResource(com.ilyskyo.blancall.R.string.confirm_delete_message, art.title),
+            message = stringResource(com.ilyskyo.blancall.R.string.delete_article_confirm, art.title),
             onConfirm = {
                 articleViewModel.deleteArticle(art)
                 showDeleteDialog = false
@@ -943,9 +978,11 @@ fun ReaderScreen(
             showModePicker = false
             when (sel) {
                 is PickerSelection.Base ->
-                    navController.navigate("practice/${articleId}?mode=${sel.mode.name}")
+                    navController.navigate(AppRoutes.practice(articleId, mode = sel.mode.name))
                 PickerSelection.Custom ->
-                    navController.navigate("custom_cloze_list/${articleId}?pick=true")
+                    navController.navigate(AppRoutes.customClozeList(articleId, pick = true))
+                PickerSelection.QaDictation ->
+                    navController.navigate(AppRoutes.qaDictation(articleId))
             }
         }
     )
@@ -960,6 +997,47 @@ fun ReaderScreen(
             targets = listOf(target),
             onDismiss = { showTagPicker = false },
             onApplied = { showTagPicker = false },
+        )
+    }
+
+    // ── 长按段落：就地添加问答卡（原句可一键填入，也可完全自己写）──
+    AnimatedOverlayPresence(target = qaParagraph) { paragraph ->
+        QuickAddQaSheet(
+            paragraph = paragraph,
+            onDismiss = { qaParagraph = null },
+            onSave = { question, answer ->
+                article?.let { art ->
+                    qaParagraph = null
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            addQaCardToArticleConfig(
+                                store = sentenceConfigStore,
+                                article = art,
+                                question = question,
+                                answer = answer,
+                                defaultConfigName = { n ->
+                                    resources.getString(
+                                        com.ilyskyo.blancall.R.string.knowledge_card_config_default_name,
+                                        n,
+                                    )
+                                },
+                            )
+                        }
+                        Toast.makeText(
+                            context,
+                            if (saved == null) {
+                                resources.getString(com.ilyskyo.blancall.R.string.save_failed)
+                            } else {
+                                resources.getString(
+                                    com.ilyskyo.blancall.R.string.qa_card_quick_add_saved,
+                                    saved.name,
+                                )
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
         )
     }
 
@@ -1017,6 +1095,164 @@ fun ReaderScreen(
     }
     }
 }
+
+/**
+ * 顶栏标题：完整显示，绝不省略。
+ *
+ * 顶栏宽度装不下长标题时，**不**把尾部替换成省略号 —— 那会让「开始拖动」的瞬间
+ * 发生一次字形替换（省略号消失、真字出现），动画再顺滑也遮不住。这里改为：
+ * 完整文本照常排版、容器裁切，切口一侧用渐隐示意还有内容；横向拖动移动的是
+ * 同一个 Text 节点的像素，没有重排也没有换字，因此拖动天然连续。
+ *
+ * 短标题不溢出时：无渐隐、无拖动，与普通 Text 无异。
+ */
+@Composable
+private fun HeaderScrollingTitle(
+    text: String,
+    fontSize: TextUnit,
+    onLongPress: () -> Unit,
+    longPressLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val scrollState = rememberScrollState()
+    // 溢出判定必须等布局完成：ScrollState 的 maxValue 初值是 Int.MAX_VALUE（防除零），
+    // 单看它会误判成溢出；viewportSize 由布局写入，是「已经量过」的可靠信号
+    val overflows by remember {
+        derivedStateOf { scrollState.viewportSize > 0 && scrollState.maxValue > 0 }
+    }
+    // 轻推只做一次（每次进入本页一次）：重复推会变成打扰
+    var peeked by remember { mutableStateOf(false) }
+    // 点标题 → 玻璃卡看完整标题（只对溢出标题有意义，短标题已有全文就不弹）
+    var showFullTitle by remember { mutableStateOf(false) }
+    val fullTitleLabel = stringResource(com.ilyskyo.blancall.R.string.reader_title_show_full)
+    val density = LocalDensity.current
+    // 行高被压成 1em 后字形的上下缘会溢出文字行框；滚动容器按行框裁切，
+    // 所以给字形留出 0.125em 的上下余量（1em × 1.25 = 右侧两行的高度，不改变顶栏高度）
+    val inkRoom = with(density) { (fontSize * TITLE_INK_ROOM_EM).toDp() }
+
+    // 换文章 / 标题改短后回到开头，避免带着上一篇文章的偏移
+    LaunchedEffect(text) { scrollState.scrollTo(0) }
+
+    // 溢出时轻推一下，告诉用户这一行可以拖；用户已经开始拖就不抢手势
+    LaunchedEffect(overflows) {
+        if (overflows && !peeked && !Motion.reduced) {
+            peeked = true
+            delay(TITLE_PEEK_DELAY_MS)
+            val target = with(density) {
+                TITLE_PEEK_DISTANCE.roundToPx()
+            }.coerceAtMost(scrollState.maxValue)
+            if (target > 0 && !scrollState.isScrollInProgress) {
+                scrollState.animateScrollTo(target, Motion.reveal())
+                scrollState.animateScrollTo(0, Motion.reveal())
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.then(
+            if (!overflows) Modifier
+            else Modifier
+                // DstIn 需要独立图层：否则渐隐会作用到图层外的兄弟内容上
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fade = TITLE_FADE_WIDTH.toPx()
+                    // 只有「这一侧还有被藏住的内容」才渐隐；两端到底时两边都是实的
+                    if (scrollState.canScrollForward) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Black,
+                                1f to Color.Transparent,
+                                startX = size.width - fade,
+                                endX = size.width
+                            ),
+                            topLeft = Offset(size.width - fade, 0f),
+                            size = Size(fade, size.height),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                    if (scrollState.canScrollBackward) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                1f to Color.Black,
+                                startX = 0f,
+                                endX = fade
+                            ),
+                            topLeft = Offset.Zero,
+                            size = Size(fade, size.height),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                }
+        )
+    ) {
+        // overscrollEffect = null：标题是文本不是列表，不要 Android 12+ 的拉伸回弹
+        Row(
+            modifier = Modifier.horizontalScroll(scrollState, overscrollEffect = null),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = fontSize,
+                    lineHeight = fontSize
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier
+                    .padding(vertical = inkRoom)
+                    // 点击区 = 字形 + 上下余量（正好是顶栏高度），不会把顶栏撑高。
+                    // 横拖超过 touch slop 会自动取消点击/长按。
+                    .pointerInput(text, overflows) {
+                        detectTapGestures(
+                            onTap = { if (overflows) showFullTitle = true },
+                            onLongPress = { onLongPress() }
+                        )
+                    }
+                    .semantics {
+                        if (overflows) {
+                            onClick(label = fullTitleLabel) {
+                                showFullTitle = true
+                                true
+                            }
+                        }
+                        onLongClick(label = longPressLabel) {
+                            onLongPress()
+                            true
+                        }
+                    }
+            )
+        }
+        // 补充入口：点标题在玻璃卡里看完整标题（长标题在卡内换行，可滚动）
+        if (overflows) {
+            GlassDropdownMenu(
+                expanded = showFullTitle,
+                onDismissRequest = { showFullTitle = false }
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 标题切口渐隐宽度：约半个 30sp 汉字，能读出「还有内容」但不吃掉正文字形。 */
+private val TITLE_FADE_WIDTH = 16.dp
+
+/** 标题字形的上下余量（相对字号）：0.125em × 2 + 1em = 1.25em = 右侧两行的高度。 */
+private const val TITLE_INK_ROOM_EM = 0.125f
+
+/** 溢出标题的首次轻推：10dp、进页 600ms 后（hero 转场已结束）。 */
+private val TITLE_PEEK_DISTANCE = 10.dp
+private const val TITLE_PEEK_DELAY_MS = 600L
 
 /**
  * 顶栏右侧的作者 + 字数两行。

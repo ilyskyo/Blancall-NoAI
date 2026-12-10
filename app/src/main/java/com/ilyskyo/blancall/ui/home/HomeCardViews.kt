@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.home
@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ilyskyo.blancall.data.model.Article
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
 import com.ilyskyo.blancall.data.repository.CustomClozeStore
 import com.ilyskyo.blancall.data.repository.HomeLayoutStore
 import com.ilyskyo.blancall.data.repository.MaskConfigStore
@@ -122,20 +124,24 @@ private val NARROW_CARD_WIDTH = 168.dp
 private const val EMPTY_STATE_DROP_RATIO = 0.03f
 
 /**
- * 首页「句子卡片」的数据快照。
- * 由宿主在 HomeScreen 里抽句并算好后传入，卡片自身不做抽句与状态推导。
+ * 首页「知识卡片」（每日一张）的数据快照。
+ * 由宿主在 HomeScreen 里按当前卡型与配置抽卡后传入，卡片自身不做抽卡与状态推导。
  */
-data class SentenceDailyUi(
-    /** 今日一句的句子记忆键（s:<articleId>:<hash16>；快照来源） */
+data class KnowledgeCardDailyUi(
+    /** 今日卡片的记忆键（句子卡片 s:<articleId>:<hash16>；问答卡片 s:-<id>:custom） */
     val key: String,
-    /** 句文（展示主体） */
+    /** 展示主体：句子卡片 = 句文；问答卡片 = 问题（答案留给大卡片揭晓） */
     val text: String,
     /** 来源文章标题（实时取文章列表，缺失回落快照标题） */
     val articleTitle: String,
     /** 状态行：第一次记忆 / 待复习 · 上次 N 天前 / 已记录 · 下次 M 天后 */
     val statusLine: String,
-    /** 今日句之外还有多少到期句（>0 时卡片尾部补「还有 N 句待复习」） */
+    /** 今日卡之外还有多少到期卡（>0 时卡片尾部补「还有 N 张待复习」） */
     val pendingDueCount: Int = 0,
+    /** 卡型：句子卡片 / 问答卡片 */
+    val kind: KnowledgeCardKind = KnowledgeCardKind.SENTENCE,
+    /** 问答卡片的问题（与 [text] 相同；保留字段供读屏/未来展示区分） */
+    val question: String? = null,
 )
 
 /**
@@ -247,12 +253,18 @@ fun HomeCardContent(
     stats: HomeStatsData = HomeStatsData(),
     /** 点学习数据 / 全局数据卡 → 宿主跳统计页 */
     onOpenStats: () -> Unit = {},
-    /** 「句子卡片」的今日句快照（宿主抽句后传入；null = 空态） */
-    sentenceUi: SentenceDailyUi? = null,
-    /** 句子卡空态的第二行说明（宿主按「没有文章 / 全部暂停」给出真实原因；null = 用默认导入提示） */
-    sentenceEmptyHint: String? = null,
-    /** 点句子卡片 → 宿主打开大卡片界面（参数为触点锚点，供浮起转场定位） */
-    onOpenSentenceCard: (TouchAnchor?) -> Unit = {},
+    /** 「知识卡片」的今日卡快照（宿主抽卡后传入；null = 空态） */
+    knowledgeCardUi: KnowledgeCardDailyUi? = null,
+    /** 知识卡空态的第二行说明（宿主按「没有文章 / 全部暂停」给出真实原因；null = 用默认导入提示） */
+    knowledgeCardEmptyHint: String? = null,
+    /** 点知识卡片 → 宿主打开大卡片界面（参数为触点锚点，供浮起转场定位） */
+    onOpenKnowledgeCard: (TouchAnchor?) -> Unit = {},
+    /**
+     * 首页数据是否已就绪（文章 / 记录 / FSRS / 每日一句 / 未完成练习均已完成首载）。
+     * false 时各数据卡的「空态」一律换成加载态 —— 首帧的空表只是 StateFlow 初值，
+     * 直接显示「今天没有到期 / 暂无练习记录」是一次假状态。
+     */
+    dataReady: Boolean = true,
 ) {
     // 卡片尺寸由画布固定。这里统一量一次实际宽高，供各卡做「窄 / 矮 / 高」三档自适应；
     // 各卡再以 fillMaxSize() 吃满这个固定尺寸，绝不按内容 wrap（那正是内容溢出卡外的根因）。
@@ -270,6 +282,7 @@ fun HomeCardContent(
                 anchorArticleId = anchorArticleId,
                 onAnchorMeasured = onAnchorMeasured,
                 onPracticeArticle = onPracticeArticle,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
@@ -278,6 +291,7 @@ fun HomeCardContent(
                 articles = articles,
                 resumables = resumables,
                 onResumePractice = onResumePractice,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
@@ -292,6 +306,7 @@ fun HomeCardContent(
                 onOpenArticle = onOpenArticle,
                 onOpenTag = onOpenTag,
                 onViewAllArticles = onViewAllArticles,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
@@ -306,6 +321,7 @@ fun HomeCardContent(
                 onPracticeArticle = onPracticeArticle,
                 onOpenArticle = onOpenArticle,
                 onOpenTag = onOpenTag,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
@@ -335,6 +351,7 @@ fun HomeCardContent(
             HomeLayoutStore.CardType.STATS -> StatsCard(
                 stats = stats,
                 onOpenStats = onOpenStats,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
@@ -342,14 +359,16 @@ fun HomeCardContent(
             HomeLayoutStore.CardType.GLOBAL_STATS -> GlobalStatsCard(
                 stats = stats,
                 onOpenStats = onOpenStats,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
 
-            HomeLayoutStore.CardType.SENTENCE -> SentenceDailyCard(
-                ui = sentenceUi,
-                emptyHint = sentenceEmptyHint,
-                onOpen = onOpenSentenceCard,
+            HomeLayoutStore.CardType.KNOWLEDGE_CARD -> KnowledgeCardDailyCard(
+                ui = knowledgeCardUi,
+                emptyHint = knowledgeCardEmptyHint,
+                onOpen = onOpenKnowledgeCard,
+                loading = !dataReady,
                 m = m,
                 modifier = cardModifier,
             )
@@ -374,6 +393,7 @@ private fun DueCard(
     anchorArticleId: Long,
     onAnchorMeasured: (Long, Rect) -> Unit,
     onPracticeArticle: (Long) -> Unit,
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -415,17 +435,26 @@ private fun DueCard(
                         .padding(m.pad),
                 ) {
                     CardHeader(dotColor = hue.accent, title = headerTitle)
-                    CardEmptyState(
-                        icon = AppIconKind.Check,
-                        title = stringResource(com.ilyskyo.blancall.R.string.no_due_today),
-                        subtitle = stringResource(com.ilyskyo.blancall.R.string.come_back_tomorrow),
-                        accent = hue.accent,
-                        compact = m.compact,
-                        short = m.short,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
+                    if (loading) {
+                        CardLoadingState(
+                            accent = hue.accent,
+                            compact = m.compact,
+                            short = m.short,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                    } else {
+                        CardEmptyState(
+                            icon = AppIconKind.Check,
+                            title = stringResource(com.ilyskyo.blancall.R.string.no_due_today),
+                            subtitle = stringResource(com.ilyskyo.blancall.R.string.come_back_tomorrow),
+                            accent = hue.accent,
+                            compact = m.compact,
+                            short = m.short,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        )
+                    }
                 }
 
                 dueArticles.size == 1 -> Column(
@@ -560,6 +589,7 @@ private fun ContinueCard(
     articles: List<Article>,
     resumables: List<ResumableItem>,
     onResumePractice: (ResumableItem) -> Unit,
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -593,17 +623,26 @@ private fun ContinueCard(
                         .padding(m.pad),
                 ) {
                     CardHeader(dotColor = hue.accent, title = headerTitle)
-                    CardEmptyState(
-                        icon = AppIconKind.TrackChanges,
-                        title = stringResource(com.ilyskyo.blancall.R.string.no_practice_in_progress),
-                        subtitle = stringResource(com.ilyskyo.blancall.R.string.pick_an_article),
-                        accent = hue.accent,
-                        compact = m.compact,
-                        short = m.short,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    )
+                    if (loading) {
+                        CardLoadingState(
+                            accent = hue.accent,
+                            compact = m.compact,
+                            short = m.short,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                    } else {
+                        CardEmptyState(
+                            icon = AppIconKind.TrackChanges,
+                            title = stringResource(com.ilyskyo.blancall.R.string.no_practice_in_progress),
+                            subtitle = stringResource(com.ilyskyo.blancall.R.string.pick_an_article),
+                            accent = hue.accent,
+                            compact = m.compact,
+                            short = m.short,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        )
+                    }
                 }
 
                 rows.size == 1 -> Column(
@@ -678,6 +717,7 @@ private fun ContinueRow(
         "SENTENCE" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence)
         "WORD" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word)
         "REVERSE" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse)
+        "QA" -> stringResource(com.ilyskyo.blancall.R.string.qa_dictation)
         else -> stringResource(com.ilyskyo.blancall.R.string.practice_short)
     }
     val remaining = stringResource(
@@ -740,6 +780,7 @@ private fun RecentCard(
     onOpenArticle: (Article, TouchAnchor?) -> Unit,
     onViewAllArticles: () -> Unit,
     onOpenTag: (Long) -> Unit = {},
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -830,17 +871,26 @@ private fun RecentCard(
                 modifier = Modifier.weight(1f),
             ) {
                 if (it) {
-                    CardEmptyState(
-                        icon = AppIconKind.Inbox,
-                        title = stringResource(com.ilyskyo.blancall.R.string.no_articles_yet),
-                        subtitle = stringResource(com.ilyskyo.blancall.R.string.add_first_article_hint),
-                        accent = MaterialTheme.colorScheme.primary,
-                        compact = m.compact,
-                        short = m.short,
-                        // 这颗空态直接挂在 StateSwap 下，没有 Column 去消费 weight（见 StateSwap
-                        // 的 KDoc）——剩余高度已经由 StateSwap 的 modifier 定死，这里 fillMaxSize 即可
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    if (loading) {
+                        CardLoadingState(
+                            accent = MaterialTheme.colorScheme.primary,
+                            compact = m.compact,
+                            short = m.short,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        CardEmptyState(
+                            icon = AppIconKind.Inbox,
+                            title = stringResource(com.ilyskyo.blancall.R.string.no_articles_yet),
+                            subtitle = stringResource(com.ilyskyo.blancall.R.string.add_first_article_hint),
+                            accent = MaterialTheme.colorScheme.primary,
+                            compact = m.compact,
+                            short = m.short,
+                            // 这颗空态直接挂在 StateSwap 下，没有 Column 去消费 weight（见 StateSwap
+                            // 的 KDoc）——剩余高度已经由 StateSwap 的 modifier 定死，这里 fillMaxSize 即可
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else {
                     CardBody(
                         modifier = Modifier
@@ -1110,6 +1160,7 @@ private fun ArticleCard(
     onPracticeArticle: (Long) -> Unit,
     onOpenArticle: (Article, TouchAnchor?) -> Unit,
     onOpenTag: (Long) -> Unit = {},
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -1130,16 +1181,25 @@ private fun ArticleCard(
                     dotColor = hue.accent,
                     title = stringResource(com.ilyskyo.blancall.R.string.article_cards_title)
                 )
-                CardEmptyState(
-                    icon = AppIconKind.Inbox,
-                    title = stringResource(com.ilyskyo.blancall.R.string.article_gone),
-                    accent = hue.accent,
-                    compact = m.compact,
-                    short = m.short,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
+                if (loading) {
+                    CardLoadingState(
+                        accent = hue.accent,
+                        compact = m.compact,
+                        short = m.short,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                } else {
+                    CardEmptyState(
+                        icon = AppIconKind.Inbox,
+                        title = stringResource(com.ilyskyo.blancall.R.string.article_gone),
+                        accent = hue.accent,
+                        compact = m.compact,
+                        short = m.short,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
             }
         } else {
             // 与「最近使用」卡内的文章行同款内容；矮卡（1 行高）用 slim 紧凑三行 ——
@@ -1473,6 +1533,7 @@ private fun AddArticleCard(
 private fun StatsCard(
     stats: HomeStatsData,
     onOpenStats: () -> Unit,
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -1507,14 +1568,22 @@ private fun StatsCard(
                     maxLines = 1,
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    statsSummary(stats, m.compact),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = hue.accent,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(
+                        statsSummary(stats, m.compact),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
         } else {
             // 高卡（≥2 行高，short 已在上方拦下）：图标 + 标题 + 大号练习次数 + 指标副行。
@@ -1540,8 +1609,15 @@ private fun StatsCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // 还没练习过时显示「还没有练习记录」，避免「0 次 · 0%」的视觉空旷与错愕
-                if (stats.practices == 0) {
+                // 还没练习过时显示「还没有练习记录」，避免「0 次 · 0%」的视觉空旷与错愕；
+                // 读盘未完成则只转圈，不能抢先把「还没有」说出口。
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = hue.accent,
+                        strokeWidth = 2.dp,
+                    )
+                } else if (stats.practices == 0) {
                     Text(
                         stringResource(com.ilyskyo.blancall.R.string.no_practice_records),
                         style = MaterialTheme.typography.labelSmall,
@@ -1611,6 +1687,7 @@ private fun statsSummary(stats: HomeStatsData, compact: Boolean): String = when 
 private fun GlobalStatsCard(
     stats: HomeStatsData,
     onOpenStats: () -> Unit,
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -1644,14 +1721,22 @@ private fun GlobalStatsCard(
                     maxLines = 1,
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    globalStatsSummary(stats, m.compact),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = hue.accent,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(
+                        globalStatsSummary(stats, m.compact),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
         } else {
             CardBody(
@@ -1679,8 +1764,15 @@ private fun GlobalStatsCard(
                     )
                 }
                 Spacer(Modifier.height(if (m.compact) 4.dp else 6.dp))
-                // 空态：避免「0 次 / 0% / 0 字 / 0 篇」堆一排看起来空且困惑
-                if (stats.practices == 0) {
+                // 空态：避免「0 次 / 0% / 0 字 / 0 篇」堆一排看起来空且困惑；
+                // 读盘未完成时只转圈，不能抢先把「还没有」说出口。
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = hue.accent,
+                        strokeWidth = 2.dp,
+                    )
+                } else if (stats.practices == 0) {
                     Text(
                         stringResource(com.ilyskyo.blancall.R.string.no_global_practice_data),
                         style = MaterialTheme.typography.labelSmall,
@@ -1759,21 +1851,23 @@ private fun GlobalStatRow(label: String, value: String, dense: Boolean) {
 }
 
 // ══════════════════════════════════════════════════════════════════
-// SENTENCE —— 句子卡片（每日一句）
+// KNOWLEDGE CARD —— 知识卡片（每日一张：句子卡片 / 问答卡片）
 // ══════════════════════════════════════════════════════════════════
 
 /**
- * 句子卡片：每天自动抽一个完整句子展示（无按键），整卡点击进入大卡片界面做 FSRS 复习。
+ * 知识卡片：每天按当前卡型自动抽一张展示（无按键），整卡点击进入大卡片界面做 FSRS 复习。
  *
- * - 标准/高卡：标题「每日一句」+ 句文（卡内滚动）+ 底部「文章标题 · 状态」；
- * - 矮卡（1 行高）：无标题，句文 2 行截断 + 淡色状态尾巴（延续「矮卡只留主干」规则）；
- * - 空态（无文章/无合格句）：引导导入文章。
+ * - 标准/高卡：标题「每日一句 / 每日一问」+ 正文（卡内滚动）+ 底部「文章标题 · 状态」；
+ * - 问答卡片只展示问题，答案留给大卡片揭晓；
+ * - 矮卡（1 行高）：无标题，正文 2 行截断 + 淡色状态尾巴（延续「矮卡只留主干」规则）；
+ * - 空态（无文章/无合格卡）：引导导入文章。
  */
 @Composable
-private fun SentenceDailyCard(
-    ui: SentenceDailyUi?,
+private fun KnowledgeCardDailyCard(
+    ui: KnowledgeCardDailyUi?,
     emptyHint: String?,
     onOpen: (TouchAnchor?) -> Unit,
+    loading: Boolean = false,
     m: CardMetrics,
     modifier: Modifier,
 ) {
@@ -1791,28 +1885,37 @@ private fun SentenceDailyCard(
                     .fillMaxSize()
                     .padding(m.pad),
             ) {
-                CardHeader(dotColor = hue.accent, title = stringResource(com.ilyskyo.blancall.R.string.daily_sentence))
-                CardEmptyState(
-                    icon = AppIconKind.Library,
-                    title = stringResource(com.ilyskyo.blancall.R.string.no_sentence_today),
-                    subtitle = emptyHint ?: stringResource(com.ilyskyo.blancall.R.string.import_for_daily_sentence),
-                    accent = hue.accent,
-                    compact = m.compact,
-                    short = m.short,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
+                CardHeader(dotColor = hue.accent, title = stringResource(com.ilyskyo.blancall.R.string.knowledge_cards))
+                if (loading) {
+                    CardLoadingState(
+                        accent = hue.accent,
+                        compact = m.compact,
+                        short = m.short,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                } else {
+                    CardEmptyState(
+                        icon = AppIconKind.Library,
+                        title = stringResource(com.ilyskyo.blancall.R.string.no_knowledge_card_today),
+                        subtitle = emptyHint ?: stringResource(com.ilyskyo.blancall.R.string.import_for_knowledge_card),
+                        accent = hue.accent,
+                        compact = m.compact,
+                        short = m.short,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
             }
         } else {
             val meta = buildString {
-                if (ui.articleTitle.isNotBlank()) append(stringResource(com.ilyskyo.blancall.R.string.sentence_source_title, ui.articleTitle)).append(" · ")
+                if (ui.articleTitle.isNotBlank()) append(stringResource(com.ilyskyo.blancall.R.string.knowledge_card_source_title, ui.articleTitle)).append(" · ")
                 append(ui.statusLine)
                 if (ui.pendingDueCount > 0) {
                     append(" · ")
                     append(
                         pluralStringResource(
-                            com.ilyskyo.blancall.R.plurals.pending_sentences_hint,
+                            com.ilyskyo.blancall.R.plurals.pending_knowledge_cards_hint,
                             ui.pendingDueCount, ui.pendingDueCount
                         )
                     )
@@ -1848,7 +1951,13 @@ private fun SentenceDailyCard(
                         .fillMaxSize()
                         .padding(m.pad),
                 ) {
-                    CardHeader(dotColor = hue.accent, title = stringResource(com.ilyskyo.blancall.R.string.daily_sentence))
+                    CardHeader(
+                        dotColor = hue.accent,
+                        title = stringResource(
+                            if (ui.kind == KnowledgeCardKind.QA) com.ilyskyo.blancall.R.string.daily_question
+                            else com.ilyskyo.blancall.R.string.daily_knowledge_card
+                        ),
+                    )
                     Spacer(Modifier.height(if (m.compact) 2.dp else 4.dp))
                     CardBody(
                         modifier = Modifier
@@ -1961,6 +2070,27 @@ private fun CardHeader(dotColor: Color, title: String) {
  * 里面**永远不生效**（内容贴顶、下方空一片）。这里先 `heightIn(min = 舞台高)` 把它撑满，
  * 居中才成立；真的放不下时它才变高并开始滚动。
  */
+/**
+ * 数据卡在「首载未完成」时的占位：只转圈，不说任何「没有 / 暂无」。
+ *
+ * 与 [CardEmptyState] 占同一块舞台，保证加载 → 空态/内容切换时卡片高度不跳。
+ */
+@Composable
+private fun CardLoadingState(
+    accent: Color,
+    compact: Boolean,
+    short: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(if (short) 18.dp else if (compact) 20.dp else 24.dp),
+            color = accent,
+            strokeWidth = 2.dp,
+        )
+    }
+}
+
 @Composable
 private fun CardEmptyState(
     icon: AppIconKind,
@@ -2149,5 +2279,6 @@ private fun clozeModeLabel(mode: String): String = when (mode) {
     "SENTENCE" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence)
     "WORD" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word)
     "REVERSE" -> stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse)
+    "QA" -> stringResource(com.ilyskyo.blancall.R.string.qa_dictation)
     else -> stringResource(com.ilyskyo.blancall.R.string.practice_short)
 }

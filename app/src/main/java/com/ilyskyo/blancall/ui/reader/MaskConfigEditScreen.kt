@@ -104,6 +104,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 遮挡自定义编辑页（阅读模式的遮挡配置编辑器）。
@@ -464,7 +465,6 @@ fun MaskConfigEditScreen(
             .fillMaxSize()
             .background(bgColor)
             .statusBarsPadding()
-            .navigationBarsPadding()
             // 拦截全部点击：空区域不穿透到底下的阅读界面
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
@@ -483,8 +483,8 @@ fun MaskConfigEditScreen(
                 BackButton(onClick = { requestBack() })
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(com.ilyskyo.blancall.R.string.mask_config_title),
+                    TopBarTitle(
+                        text = stringResource(com.ilyskyo.blancall.R.string.mask_config_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = textColor
                     )
@@ -620,7 +620,7 @@ fun MaskConfigEditScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy((fontPx * 0.9f).dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 26.dp, end = 26.dp, top = 20.dp, bottom = 96.dp
+                        start = 26.dp, end = 26.dp, top = 20.dp, bottom = 16.dp
                     )
                 ) {
                     items(paragraphs.size, key = { it }) { p ->

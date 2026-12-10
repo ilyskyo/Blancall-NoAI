@@ -3,39 +3,31 @@
 
 package com.ilyskyo.blancall.ui.home
 
-import androidx.compose.ui.res.pluralStringResource
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
+import android.net.Uri
+import androidx.compose.runtime.DisposableEffect
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
-import com.ilyskyo.blancall.ui.theme.isBlancallDark
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import com.ilyskyo.blancall.ui.common.Motion
 import com.ilyskyo.blancall.ui.common.MotionFade
-import com.ilyskyo.blancall.ui.common.PressTier
-import com.ilyskyo.blancall.ui.common.pressFeedback
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -45,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,18 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
@@ -82,21 +68,20 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ilyskyo.blancall.algorithm.DayBucket
-import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.algorithm.ReviewTemplate
-import com.ilyskyo.blancall.algorithm.SentenceSelector
 import com.ilyskyo.blancall.algorithm.StudyCoach
 import com.ilyskyo.blancall.algorithm.TagOps
 import com.ilyskyo.blancall.data.model.Article
-import com.ilyskyo.blancall.data.repository.CustomClozeStore
-import com.ilyskyo.blancall.data.repository.DailySentenceCoordinator
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.HomeLayoutStore
 import com.ilyskyo.blancall.data.repository.InProgressPracticeStore
 import com.ilyskyo.blancall.data.repository.ReaderPrefsStore
 import com.ilyskyo.blancall.data.repository.MaskConfigStore
 import com.ilyskyo.blancall.data.repository.RecordRepository
-import com.ilyskyo.blancall.data.repository.SentenceCardStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardSession
+import com.ilyskyo.blancall.data.repository.KnowledgeCardStore
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.AppIcon
@@ -104,11 +89,6 @@ import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.AutoHideNavBarOnFlag
 import com.ilyskyo.blancall.ui.common.toChipUis
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
-import com.ilyskyo.blancall.ui.common.GLASS_ALPHA_DARK
-import com.ilyskyo.blancall.ui.common.GLASS_ALPHA_LIGHT
-import com.ilyskyo.blancall.ui.common.GlassButton
-import com.ilyskyo.blancall.ui.common.GlassCard
-import com.ilyskyo.blancall.ui.common.DonationInviteRow
 import com.ilyskyo.blancall.ui.common.CoachMark
 import com.ilyskyo.blancall.ui.common.rememberCoachAnchor
 import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
@@ -120,7 +100,6 @@ import com.ilyskyo.blancall.ui.common.HapticTier
 import androidx.compose.runtime.rememberUpdatedState
 import com.ilyskyo.blancall.ui.common.rememberHaptic
 import com.ilyskyo.blancall.ui.common.homeGridColumns
-import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.common.navigateReveal
 import com.ilyskyo.blancall.ui.navigation.navigateToTab
 import com.ilyskyo.blancall.ui.reader.updateArticleReaderPrefs
@@ -137,8 +116,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import androidx.compose.runtime.produceState
+import com.ilyskyo.blancall.ui.common.TopBarTitle
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 
 /** 首页"继续练习"卡片用：从 practice_state_*.json 解析出的未完成进度 */
 data class ResumableItem(
@@ -166,6 +146,12 @@ fun HomeScreen(
     val context = LocalContext.current
     val recordRepo = remember { RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath) }
     val allRecords by recordRepo.records.collectAsState()
+    // 记录库异步读盘：首帧空表只是初值，首页统计 / 今日计划不能据此显示「暂无 / 0」
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
     val dateFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     // 「添加卡片」底部面板状态外提：与阅读设置面板同款写法，
@@ -379,16 +365,18 @@ fun HomeScreen(
     var sentenceStates by remember { mutableStateOf(fsrsStore.allSentenceStates()) }
     val pausedArticleIds = remember(pauses) { pauses.keys }
     val allArticlesPaused = articles.isNotEmpty() && articles.all { it.id in pausedArticleIds }
-    val sentenceEmptyHint = if (allArticlesPaused) {
+    val knowledgeCardEmptyHint = if (allArticlesPaused) {
         stringResource(com.ilyskyo.blancall.R.string.today_plan_empty_paused, articles.size)
     } else null
     val fsrsRevision by fsrsStore.revision.collectAsState()
+    var fsrsReady by remember { mutableStateOf(false) }
     LaunchedEffect(fsrsRevision) {
         fsrsStore.awaitLoaded()
         fsrsStates = fsrsStore.allStates()
         pauses = fsrsStore.pausedArticles()
         sentenceStates = fsrsStore.allSentenceStates()
         fsrsEnrolled = fsrsStore.enrolledArticles()
+        fsrsReady = true
     }
 
     // ── 今日计划：唯一判定来自 StudyCoach.Snapshot，本页只取数与执行 ──
@@ -407,54 +395,102 @@ fun HomeScreen(
     // 跨午夜「今日一句 / 今日次数」自动换日：分钟 tick 里只有日历天变化才换 key
     val planDate = remember(planNow) { DayBucket.localDate(planNow) }
 
-    // ── 句子卡片（每日一句）：到期优先抽句、同日幂等落盘 ──
-    // 抽句与状态推导全部在 IO 线程；随文章加载、FSRS 状态与日历天变化自动刷新
-    // （produceState 换 key 会取消上一轮，setTodayIfAbsent 保证同日只抽一次不重复落盘）
-    val sentenceStore = remember { SentenceCardStore.getInstance(context.filesDir) }
-    val sentenceUi by produceState<SentenceDailyUi?>(
-        null, articles, fsrsStates, pausedArticleIds, planDate
+    // ── 知识卡片（每日一张）：按当前卡型与配置抽卡、同日幂等落盘 ──
+    // 抽卡与状态推导全部在 IO 线程；随文章加载、FSRS 状态、配置变更、卡型切换与日历天变化自动刷新
+    // （produceState 换 key 会取消上一轮，setTodayIfAbsent 保证同日只抽一次不重复落盘）。
+    val knowledgeCardStore = remember { KnowledgeCardStore.getInstance(context.filesDir) }
+    val knowledgeCardConfigStore = remember { KnowledgeCardConfigStore.getInstance(context.filesDir) }
+    // 每篇文章的「当前配置」：有配置的文章只从配置抽卡，必须与卡片页用同一份数据，
+    // 否则首页会抽出卡组里不存在的卡（或干脆抽不到卡）。
+    var knowledgeCardConfigs by remember {
+        mutableStateOf<Map<Long, KnowledgeCardConfigStore.Config>>(emptyMap())
+    }
+    var knowledgeCardConfigsLoaded by remember { mutableStateOf(false) }
+    var configRevision by remember { mutableIntStateOf(0) }
+    // 从配置管理页/其它页面返回时重读：配置改了，每日卡必须跟着重新对齐。
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) configRevision++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(configRevision) {
+        knowledgeCardConfigs = withContext(Dispatchers.IO) {
+            knowledgeCardConfigStore.selectedConfigs()
+        }
+        knowledgeCardConfigsLoaded = true
+    }
+    val knowledgeCardConfigsView = remember(knowledgeCardConfigs) {
+        KnowledgeCardSession.configsOf(knowledgeCardConfigs)
+    }
+    val preferredCardKind by AppPrefs.knowledgeCardKindFlow.collectAsState()
+    var knowledgeCardProbeDone by remember { mutableStateOf(false) }
+    val knowledgeCardUi by produceState<KnowledgeCardDailyUi?>(
+        null, articles, fsrsStates, pausedArticleIds, planDate, articlesReady,
+        knowledgeCardConfigsView, knowledgeCardConfigsLoaded, preferredCardKind,
     ) {
+        if (!knowledgeCardConfigsLoaded) return@produceState
         if (articles.isEmpty()) {
             value = null
+            // 空库也要等文章库读盘完成，才算「今天真的没有卡片」
+            if (articlesReady) knowledgeCardProbeDone = true
             return@produceState
         }
         fsrsStore.awaitLoaded()
         value = withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val states = fsrsStore.allSentenceStates()
-            val snapshot = DailySentenceCoordinator.ensureToday(
-                sentenceStore, articles, states, now,
+            // 每日卡与到期数共用同一个取数入口：首页与桌面组件不再各算一套。
+            val today = KnowledgeCardSession.today(
+                store = knowledgeCardStore,
+                configs = knowledgeCardConfigsView,
+                articles = articles,
+                sentenceStates = states,
+                now = now,
                 excludedArticleIds = pausedArticleIds,
-            ) ?: return@withContext null
+                preferredKind = preferredCardKind,
+            )
+            val snapshot = today.snapshot ?: return@withContext null
             val title = articles.firstOrNull { it.id == snapshot.articleId }?.title
                 ?.takeIf { it.isNotBlank() } ?: snapshot.title
-            // 暂停文章的到期句不计入「还有 N 句待复习」——那句已经被用户主动移出计划
-            val pendingDue = states.count { (k, s) ->
-                k != snapshot.key && FsrsEngine.isDue(s, now) &&
-                    SentenceSelector.articleIdOf(k) !in pausedArticleIds
-            }
-            SentenceDailyUi(
+            val isQa = snapshot.kind == KnowledgeCardKind.QA
+            KnowledgeCardDailyUi(
                 key = snapshot.key,
-                text = snapshot.text,
+                // 首页问答卡只露出问题，答案留给大卡片揭晓。
+                text = if (isQa) snapshot.question.orEmpty() else snapshot.text,
                 articleTitle = title,
-                statusLine = sentenceStatusLine(context, states[snapshot.key], now),
-                pendingDueCount = pendingDue,
+                statusLine = knowledgeCardStatusLine(context, states[snapshot.key], now),
+                pendingDueCount = today.pendingDue,
+                kind = snapshot.kind,
+                question = snapshot.question,
             )
         }
+        knowledgeCardProbeDone = true
     }
 
     // ── 未完成练习：唯一扫描入口（原始事实；暂停/删除过滤在 Snapshot 内完成）──
-    val rawResumables by produceState(emptyList(), articles) {
-        value = if (articles.isEmpty()) emptyList()
-        else withContext(Dispatchers.IO) { InProgressPracticeStore.scan(context.filesDir) }
+    var resumablesScanDone by remember { mutableStateOf(false) }
+    val rawResumables by produceState(emptyList(), articles, articlesReady) {
+        if (articles.isEmpty()) {
+            value = emptyList()
+            if (articlesReady) resumablesScanDone = true
+        } else {
+            value = withContext(Dispatchers.IO) { InProgressPracticeStore.scan(context.filesDir) }
+            resumablesScanDone = true
+        }
     }
+    // 首页所有数据卡就绪前显示加载态：空列表只是 StateFlow 初值，不能抢先把「暂无」说出口
+    val homeDataReady = articlesReady && recordsReady && fsrsReady &&
+        knowledgeCardProbeDone && resumablesScanDone
 
     // 静态部分按数据变化重算；分钟 tick 只重跑时间相关计数（不在 tick 里重扫记录）
     // sentenceStates 必须在 key 里：它是独立的 mutableState，body 直接读它算计划。
     // 漏掉它时，句子卡评完返回首页，prepared 不会重算 —— 「今天要练的任务」还挂着刚练过的句子。
     val prepared = remember(
         articles, allRecords, fsrsStates, fsrsEnrolled, pauses, reviewTemplate,
-        rawResumables, sentenceUi?.key, sentenceStates,
+        rawResumables, knowledgeCardUi?.key, sentenceStates, knowledgeCardConfigsView,
     ) {
         StudyCoach.prepare(
             StudyCoach.Source(
@@ -465,7 +501,9 @@ fun HomeScreen(
                 sentenceStates = sentenceStates,
                 template = reviewTemplate,
                 resumables = rawResumables,
-                todaySentenceKey = sentenceUi?.key,
+                todayKnowledgeCardKey = knowledgeCardUi?.key,
+                cardArticleIds = knowledgeCardConfigsView.cardArticleIds,
+                configuredArticleIds = knowledgeCardConfigsView.configuredArticleIds,
                 enrolled = fsrsEnrolled,
             )
         )
@@ -596,7 +634,7 @@ fun HomeScreen(
                         OutlinedButton(
                             onClick = {
                                 showSaveSuccessDialog = false
-                                navController.navigate("import")
+                                navController.navigate(AppRoutes.IMPORT)
                             },
                             modifier = Modifier.weight(1f).height(48.dp),
                             shape = SmoothRoundedCornerShape(14.dp)
@@ -651,12 +689,7 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "Blancall",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                )
+                TopBarTitle(text = "Blancall")
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = subtitle,
@@ -714,8 +747,8 @@ fun HomeScreen(
             // ── 搜索栏：常驻显示；右侧为「设置」入口（原「添加」键位）──
             // 首页不再有「添加」键：添加卡片由画布「＋」卡片承接，导入可从设置/文章列表页进入。
             HomeSearchBar(
-                onSearch = { navController.navigate("search") },
-                onSettings = { navController.navigate("settings") },
+                onSearch = { navController.navigate(AppRoutes.SEARCH) },
+                onSettings = { navController.navigate(AppRoutes.SETTINGS) },
             )
 
             Spacer(Modifier.height(14.dp))
@@ -731,35 +764,41 @@ fun HomeScreen(
                 dueArticleCount = snapshot.dueArticleCount,
                 pausedArticleCount = snapshot.pausedArticleCount,
                 allScheduledPaused = snapshot.allScheduledPaused,
-                onOpenFlow = { navController.navigate("study_flow") },
+                onOpenFlow = { navController.navigate(AppRoutes.STUDY_FLOW) },
                 onStartItem = { item ->
                     when (item.kind) {
                         StudyCoach.Kind.RESUME ->
-                            navController.navigate("practice/${item.articleId}?resume=true")
+                            navController.navigate(AppRoutes.practice(item.articleId, resume = true))
                         StudyCoach.Kind.REVIEW_ARTICLE ->
-                            navController.navigate("practice/${item.articleId}?mode=SENTENCE")
+                            navController.navigate(AppRoutes.practice(item.articleId, mode = "SENTENCE"))
                         // 加入计划但没练过：和复习同一个入口，都是一次整篇练习
                         StudyCoach.Kind.START_ARTICLE ->
-                            navController.navigate("practice/${item.articleId}?mode=SENTENCE")
+                            navController.navigate(AppRoutes.practice(item.articleId, mode = "SENTENCE"))
                         StudyCoach.Kind.WEAK_ARTICLE ->
                             navController.navigate(
-                                "practice/${item.articleId}?mode=SENTENCE&sectionMode=WEAKNESS"
+                                AppRoutes.practice(
+                                    item.articleId,
+                                    mode = "SENTENCE",
+                                    sectionMode = "WEAKNESS",
+                                )
                             )
-                        StudyCoach.Kind.SENTENCE_CARDS ->
-                            navController.navigate("sentence_cards")
+                        StudyCoach.Kind.KNOWLEDGE_CARDS ->
+                            navController.navigate(AppRoutes.knowledgeCards())
                         StudyCoach.Kind.MISTAKE_DRILL ->
                             navController.navigate(
-                                if (item.articleId > 0) "mistakes?articleId=${item.articleId}" else "mistakes"
+                                if (item.articleId > 0) AppRoutes.mistakes(articleId = item.articleId)
+                                else AppRoutes.mistakes()
                             )
                         StudyCoach.Kind.DAILY_GOAL ->
-                            navController.navigateToTab("list")
+                            navController.navigateToTab(AppRoutes.LIST)
                     }
                 },
                 // 点卡片主体 → 英雄转场展开全部计划
-                onOpenAll = { navController.navigate("today_plan") },
+                onOpenAll = { navController.navigate(AppRoutes.TODAY_PLAN) },
                 todayPracticeCount = snapshot.input.todayPracticeCount,
                 dailyPracticeGoal = dailyPracticeGoal,
                 showDailyGoal = showDailyGoalOnCard,
+                loading = !homeDataReady,
             )
             // 与下方卡片画布的间距 = 卡片与卡片的视觉间距（画布横向卡距 12dp）：
             // 7dp + 首行卡片槽位的纵向内缩 5dp（HomeCardCanvas.SLOT_INSET）= 12dp。
@@ -818,7 +857,7 @@ fun HomeScreen(
                                     findClozeConfigArticle(context.filesDir, card.articleId, card.refId)
                                 }
                                 if (aid != null) {
-                                    navController.navigate("custom_cloze_edit/$aid?configId=${card.refId}")
+                                    navController.navigate(AppRoutes.customClozeEdit(aid, configId = card.refId))
                                 }
                             }
                             HomeLayoutStore.CardType.CUSTOM_MASK -> {
@@ -834,7 +873,7 @@ fun HomeScreen(
                                             aid
                                         ) { it.copy(occlusionCustomConfigId = card.refId, occlusionMode = "custom", occlusionEnabled = true) }
                                     }
-                                    navController.navigate("reader/$aid")
+                                    navController.navigate(AppRoutes.reader(aid))
                                 }
                             }
                             else -> Unit
@@ -874,7 +913,7 @@ fun HomeScreen(
                             dueOverdueCount = snapshot.overdueArticleCount,
                             dueTodayCount = (snapshot.dueArticleCount - snapshot.overdueArticleCount)
                                 .coerceAtLeast(0),
-                            onOpenDueList = { navController.navigate("due_list") },
+                            onOpenDueList = { navController.navigate(AppRoutes.DUE_LIST) },
                             resumables = resumables,
                             recentArticles = recentArticles,
                             dateFormat = dateFormat,
@@ -893,40 +932,47 @@ fun HomeScreen(
                                 showModePicker = true
                             },
                             onResumePractice = { item ->
-                                navController.navigate("practice/${item.articleId}?resume=true")
+                                navController.navigate(AppRoutes.practice(item.articleId, resume = true))
                             },
                             onOpenArticle = { article, anchor ->
-                                navController.navigateReveal("reader/${article.id}", anchor)
+                                navController.navigateReveal(AppRoutes.reader(article.id), anchor)
                             },
-                            onOpenTag = { tagId -> navController.navigate("tag/$tagId") },
-                            onViewAllArticles = { navController.navigateToTab("list") },
-                            onAddArticle = { navController.navigate("import") },
+                            onOpenTag = { tagId -> navController.navigate(AppRoutes.tag(tagId)) },
+                            onViewAllArticles = { navController.navigateToTab(AppRoutes.LIST) },
+                            onAddArticle = { navController.navigate(AppRoutes.IMPORT) },
                             onOpenClozeConfig = { articleId, configId ->
-                                navController.navigate("practice/$articleId?configId=$configId")
+                                navController.navigate(AppRoutes.practice(articleId, configId = configId))
                             },
                             onOpenMaskConfig = { articleId, _, anchor ->
-                                navController.navigateReveal("reader/$articleId", anchor)
+                                navController.navigateReveal(AppRoutes.reader(articleId), anchor)
                             },
                             stats = homeStats,
-                            onOpenStats = { navController.navigateToTab("overview") },
-                            sentenceUi = sentenceUi?.copy(
-                                pendingDueCount = snapshot.sentenceOtherDue
+                            onOpenStats = { navController.navigateToTab(AppRoutes.OVERVIEW) },
+                            knowledgeCardUi = knowledgeCardUi?.copy(
+                                pendingDueCount = snapshot.knowledgeCardOtherDue
                             ),
-                            sentenceEmptyHint = sentenceEmptyHint,
-                            onOpenSentenceCard = { anchor ->
+                            knowledgeCardEmptyHint = knowledgeCardEmptyHint,
+                            onOpenKnowledgeCard = { anchor ->
                                 // 空态把用户直接送到真正能解决它的地方：
-                                // 没文章 → 导入；全暂停 → 任务流恢复；其余 → 句子卡空态会解释范围。
+                                // 没文章 → 导入；全暂停 → 任务流恢复；其余 → 大卡片空态会解释范围。
                                 // articlesReady 之前不响应：加载中不是「没文章」。
                                 when {
                                     !articlesReady -> Unit
-                                    sentenceUi == null && articles.isEmpty() ->
-                                        navController.navigate("import")
-                                    sentenceUi == null && allArticlesPaused ->
-                                        navController.navigate("study_flow")
-                                    else -> navController.navigateReveal("sentence_cards", anchor)
+                                    knowledgeCardUi == null && articles.isEmpty() ->
+                                        navController.navigate(AppRoutes.IMPORT)
+                                    knowledgeCardUi == null && allArticlesPaused ->
+                                        navController.navigate(AppRoutes.STUDY_FLOW)
+                                    else -> {
+                                        // 带 focus 进入：点哪张就打开哪张，不再落回「首个未评」。
+                                        val key = knowledgeCardUi?.key
+                                        val route = if (key.isNullOrBlank()) AppRoutes.knowledgeCards()
+                                        else AppRoutes.knowledgeCards(focus = Uri.encode(key))
+                                        navController.navigateReveal(route, anchor)
+                                    }
                                 }
                             },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            dataReady = homeDataReady,
                         )
                     }
                 }
@@ -968,9 +1014,9 @@ fun HomeScreen(
                         stringResource(com.ilyskyo.blancall.R.string.add_card_article_desc)
                     ),
                     Triple(
-                        HomeLayoutStore.CardType.SENTENCE,
-                        stringResource(com.ilyskyo.blancall.R.string.sentence_cards),
-                        stringResource(com.ilyskyo.blancall.R.string.add_card_sentence_desc)
+                        HomeLayoutStore.CardType.KNOWLEDGE_CARD,
+                        stringResource(com.ilyskyo.blancall.R.string.knowledge_cards),
+                        stringResource(com.ilyskyo.blancall.R.string.add_card_knowledge_card_desc)
                     ),
                     Triple(
                         HomeLayoutStore.CardType.STATS,
@@ -1021,7 +1067,7 @@ fun HomeScreen(
                                 HomeLayoutStore.CardType.DUE -> HomeLayoutStore.CARD_ID_DUE
                                 HomeLayoutStore.CardType.CONTINUE -> HomeLayoutStore.CARD_ID_CONTINUE
                                 HomeLayoutStore.CardType.RECENT -> HomeLayoutStore.CARD_ID_RECENT
-                                HomeLayoutStore.CardType.SENTENCE -> HomeLayoutStore.CARD_ID_SENTENCE
+                                HomeLayoutStore.CardType.KNOWLEDGE_CARD -> HomeLayoutStore.CARD_ID_KNOWLEDGE_CARD
                                 HomeLayoutStore.CardType.STATS -> HomeLayoutStore.CARD_ID_STATS
                                 HomeLayoutStore.CardType.GLOBAL_STATS -> HomeLayoutStore.CARD_ID_GLOBAL_STATS
                                 else -> HomeLayoutStore.CARD_ID_ADD
@@ -1101,7 +1147,7 @@ fun HomeScreen(
                 blanks = totalBlanks,
                 onViewDetails = {
                     showStatsPopup = false
-                    navController.navigateToTab("overview")
+                    navController.navigateToTab(AppRoutes.OVERVIEW)
                 },
                 onDismiss = { showStatsPopup = false },
                 modifier = Modifier
@@ -1222,639 +1268,14 @@ fun HomeScreen(
             if (pendingPracticeArticleId > 0) {
                 when (sel) {
                     is PickerSelection.Base ->
-                        navController.navigate("practice/${pendingPracticeArticleId}?mode=${sel.mode.name}")
+                        navController.navigate(AppRoutes.practice(pendingPracticeArticleId, mode = sel.mode.name))
                     PickerSelection.Custom ->
-                        navController.navigate("custom_cloze_list/${pendingPracticeArticleId}?pick=true")
+                        navController.navigate(AppRoutes.customClozeList(pendingPracticeArticleId, pick = true))
+                    PickerSelection.QaDictation ->
+                        navController.navigate(AppRoutes.qaDictation(pendingPracticeArticleId))
                 }
             }
         }
     )
 }
 
-/**
- * 首页搜索栏：磨砂玻璃质感，点击进入搜索页；右侧为设置入口。
- * 常驻显示，不随下拉折叠。
- */
-@Composable
-private fun HomeSearchBar(
-    onSearch: () -> Unit,
-    onSettings: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = isBlancallDark()
-    val bgAlpha = if (isDark) GLASS_ALPHA_DARK else GLASS_ALPHA_LIGHT
-    val container = MaterialTheme.colorScheme.surface.copy(alpha = bgAlpha)
-    val shape = SmoothRoundedCornerShape(14.dp)
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 搜索框占位：点击进入独立搜索页
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .clip(shape)
-                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape)
-                .background(container)
-                .pressClick { onSearch() },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppIcon(
-                    kind = AppIconKind.SearchHint,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(4.dp))
-                // 提示字：紧贴搜索符号（点击整框进入搜索页）
-                Text(
-                    text = stringResource(com.ilyskyo.blancall.R.string.search),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        // 设置按钮：正方形 48dp（与搜索框同高，且满足图标按钮 48dp 触控口径）。
-        // 首页不再有「添加」键——添加卡片由画布「＋」卡片承接。
-        // 同上：semantics {} 里不能调 stringResource，先取好
-        val settingsLabel = stringResource(com.ilyskyo.blancall.R.string.settings)
-        GlassButton(
-            onClick = { onSettings() },
-            modifier = Modifier
-                .size(48.dp)
-                .semantics { contentDescription = settingsLabel },
-            contentPadding = PaddingValues(0.dp)
-        ) {
-            SettingsGearIcon(color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-
-/**
- * 自绘设置齿轮图标（22dp、圆滑线框）：
- * - 8 齿，齿顶/齿根各留一段圆弧，中间用 smoothstep 平滑过渡——整条轮廓没有
- *   一个直角，小尺寸下也不会出现锯齿轮廓；
- * - 描边 1.5dp、圆角连接，和 Logo / 手写笔同一套线描边语言；
- * - 中心孔半径 3.0，孔大、线细，48dp 方钮里仍然轻盈。
- */
-@Composable
-private fun SettingsGearIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(22.dp)) {
-        val sc = size.minDimension / 24f          // 24 单位设计网格 → dp
-        val c = center
-        val teeth = 8
-        val period = 360f / teeth
-        val tipRadius = 9.3f * sc
-        val rootRadius = 7.3f * sc
-        val tipHalf = 9.5f                        // 齿顶圆弧半角
-        val rootHalf = 15.5f                      // 齿根圆弧半角
-
-        fun smoothstep(t: Float): Float {
-            val x = t.coerceIn(0f, 1f)
-            return x * x * (3f - 2f * x)
-        }
-
-        fun radiusAt(deg: Float): Float {
-            val offset = ((deg + period / 2f) % period) - period / 2f
-            val u = abs(offset)
-            return when {
-                u <= tipHalf -> tipRadius
-                u >= rootHalf -> rootRadius
-                else -> tipRadius + (rootRadius - tipRadius) *
-                    smoothstep((u - tipHalf) / (rootHalf - tipHalf))
-            }
-        }
-
-        // 按 1.5° 采样闭合轮廓：smoothstep 在齿顶、齿根两端导数都为 0，
-        // 采样点之间不会有肉眼可见的折角
-        val steps = 240
-        val path = Path()
-        for (i in 0..steps) {
-            val deg = i * 360f / steps
-            val rad = Math.toRadians((deg - 90f).toDouble())
-            val r = radiusAt(deg)
-            val x = c.x + (r * cos(rad)).toFloat()
-            val y = c.y + (r * sin(rad)).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-        val stroke = Stroke(
-            width = 1.5f * sc,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-        drawPath(path, color = color, style = stroke)
-        drawCircle(color = color, radius = 3.0f * sc, center = c, style = stroke)
-    }
-}
-
-/**
- * 首页全局统计聚合结果（供 remember 解构使用）。
- */
-private data class HomeStats(
-    val totalPractices: Int,
-    val totalCorrect: Int,
-    val totalBlanks: Int,
-    val overallRate: Float
-)
-
-// ── 首页卡片系统辅助 ──
-
-/**
- * 「添加卡片」底部面板：沿用阅读设置面板（ReadingSettingsSheet）的原生底部弹出样式。
- *
- * - [sheetState] 由 [HomeScreen] 外提，程序化收起 / 再次展开的动画行为与阅读设置一致；
- * - 面板高度不超过屏幕 55%，条目多时在面板内部滚动；
- * - 命名 / 类型说明 + 右侧「添加」动作，排版对齐阅读设置面板的行风格。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeAddCardSheet(
-    sheetState: SheetState,
-    systemAddable: List<Triple<HomeLayoutStore.CardType, String, String>>,
-    customAddable: List<HomeLayoutStore.Card>,
-    onDismiss: () -> Unit,
-    onAddSystem: (HomeLayoutStore.CardType) -> Unit,
-    onAddCustom: (HomeLayoutStore.Card) -> Unit,
-) {
-    // 面板内容区最大高度：不超过屏幕大半，超出部分内部滚动
-    val maxPanelHeight = with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.height.toDp()
-    } * 0.55f
-    GlassModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // 抓手用 GlassModalBottomSheet 的全局默认短横线，不再各面板自绘。
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
-        ) {
-            Text(
-                stringResource(com.ilyskyo.blancall.R.string.add_card),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(14.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxPanelHeight)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                systemAddable.forEach { (type, label, desc) ->
-                    HomeAddCardRow(label = label, desc = desc) { onAddSystem(type) }
-                }
-                if (customAddable.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(com.ilyskyo.blancall.R.string.custom_config_group),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    customAddable.forEach { c ->
-                        HomeAddCardRow(
-                            label = c.title.ifBlank {
-                                stringResource(com.ilyskyo.blancall.R.string.custom_config_group)
-                            },
-                            desc = if (c.type == HomeLayoutStore.CardType.CUSTOM_CLOZE) {
-                                stringResource(com.ilyskyo.blancall.R.string.custom_cloze)
-                            } else {
-                                stringResource(com.ilyskyo.blancall.R.string.custom_mask)
-                            }
-                        ) { onAddCustom(c) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 「选择文章」面板：把某一篇文章单独添加为首页卡片。
- * 与「添加卡片」同一套原生底部弹出样式（拖拽手柄 + 标题 + 内部滚动列表）；
- * 已添加过的文章显示「已添加」且不可再点。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeArticlePickerSheet(
-    sheetState: SheetState,
-    articles: List<Article>,
-    isAdded: (Article) -> Boolean,
-    onDismiss: () -> Unit,
-    onPick: (Article) -> Unit,
-) {
-    val maxPanelHeight = with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.height.toDp()
-    } * 0.55f
-    GlassModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // 抓手用 GlassModalBottomSheet 的全局默认短横线，不再各面板自绘。
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
-        ) {
-            Text(
-                stringResource(com.ilyskyo.blancall.R.string.select_article_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(com.ilyskyo.blancall.R.string.select_article_desc),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(14.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxPanelHeight)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                if (articles.isEmpty()) {
-                    Text(
-                        stringResource(com.ilyskyo.blancall.R.string.no_articles_import_first),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                } else {
-                    articles.forEach { a ->
-                        val added = isAdded(a)
-                        HomeArticlePickRow(
-                            title = a.title,
-                            subtitle = buildString {
-                                if (a.author.isNotBlank()) append(a.author.trim()).append(" · ")
-                                append(
-                                    pluralStringResource(
-                                        com.ilyskyo.blancall.R.plurals.char_count, a.content.length, a.content.length
-                                    )
-                                )
-                            },
-                            added = added,
-                        ) { if (!added) onPick(a) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 「选择文章」面板里的一行：标题 + 副信息 + 右侧「添加 / 已添加」 */
-@Composable
-private fun HomeArticlePickRow(
-    title: String,
-    subtitle: String,
-    added: Boolean,
-    onClick: () -> Unit,
-) {
-    val rowSrc = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 整行宽的条目**只压暗、不缩放**（PressTier.Plain）：一整行缩 3% 会同时离开
-            // 左右两侧边距，读起来像布局错位。涟漪关掉，焦点/悬停由 pressFeedback 补回。
-            .pressFeedback(rowSrc, PressTier.Plain)
-            .clip(SmoothRoundedCornerShape(12.dp))
-            .clickable(
-                interactionSource = rowSrc,
-                indication = null,
-                enabled = !added,
-                onClick = onClick
-            )
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (added) stringResource(com.ilyskyo.blancall.R.string.added_action)
-            else stringResource(com.ilyskyo.blancall.R.string.add_action),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (added) {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-            maxLines = 1
-        )
-    }
-}
-
-/** 「添加卡片」面板里的一行可选项：名称 + 类型说明 + 右侧「添加」动作 */
-@Composable
-private fun HomeAddCardRow(label: String, desc: String, onClick: () -> Unit) {
-    val rowSrc = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 与上方「加入学习」行同一档：整行宽只压暗，不缩放；涟漪换成 pressFeedback。
-            .pressFeedback(rowSrc, PressTier.Plain)
-            .clip(SmoothRoundedCornerShape(12.dp))
-            .clickable(interactionSource = rowSrc, indication = null, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                desc,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(com.ilyskyo.blancall.R.string.add_action),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1
-        )
-    }
-}
-
-/** 「管理最近文章」面板里的一行：标题 + 副信息 + 右侧「移除」（仅首页隐藏，不删文章） */
-@Composable
-private fun ManageArticleRow(title: String, subtitle: String, onRemove: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        TextButton(onClick = onRemove) {
-            Text(
-                stringResource(com.ilyskyo.blancall.R.string.remove_action),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-    }
-}
-
-/**
- * 反查挖空配置所属文章（编辑入口）。
- * 卡片自带 articleId 时按双键精确命中（不跨文章、不串篇）；旧卡（无 articleId）退化为全库扫描兼容。
- * 读盘语义（含主文件损坏回读 .bak）统一收敛到 [CustomClozeStore]，与卡片反查/添加面板保持一致。
- */
-private fun findClozeConfigArticle(filesDir: java.io.File, articleId: Long, configId: Long): Long? =
-    runCatching { CustomClozeStore.getInstance(filesDir).findArticleIdByConfigId(configId, articleId) }.getOrNull()
-
-/** 反查遮挡配置所属文章（与 [findClozeConfigArticle] 同语义） */
-private fun findMaskConfigArticle(filesDir: java.io.File, articleId: Long, configId: Long): Long? =
-    runCatching { MaskConfigStore.getInstance(filesDir).findArticleIdByConfigId(configId, articleId) }.getOrNull()
-
-/**
- * 收集「尚未加入画布」的自定义挖空 / 遮挡卡片（供添加卡片弹窗使用）。
- *
- * 卡片 id 与 articleId 均带上所属文章：不同文章的同 configId 配置可同时添加且互不串篇；
- * [validArticleIds] 过滤掉已删除文章的孤儿配置。旧格式卡片 id（无 articleId）仍视为已加入，避免重复添加。
- */
-private fun collectAddableCustomCards(
-    filesDir: java.io.File,
-    taken: Set<String>,
-    validArticleIds: Set<Long>
-): List<HomeLayoutStore.Card> {
-    val out = mutableListOf<HomeLayoutStore.Card>()
-    // 自定义挖空
-    runCatching {
-        CustomClozeStore.getInstance(filesDir).listAll().forEach { (aid, cfg) ->
-            if (aid !in validArticleIds) return@forEach
-            val id = HomeLayoutStore.clozeCardId(aid, cfg.id)
-            if (id in taken || "cloze:${cfg.id}" in taken) return@forEach
-            out += HomeLayoutStore.Card(
-                id = id,
-                type = HomeLayoutStore.CardType.CUSTOM_CLOZE,
-                refId = cfg.id,
-                articleId = aid,
-                colSpan = 1,
-                rowSpan = 1,
-                title = cfg.name
-            )
-        }
-    }
-    // 自定义遮挡
-    runCatching {
-        MaskConfigStore.getInstance(filesDir).listAll().forEach { (aid, cfg) ->
-            if (aid !in validArticleIds) return@forEach
-            val id = HomeLayoutStore.maskCardId(aid, cfg.id)
-            if (id in taken || "mask:${cfg.id}" in taken) return@forEach
-            out += HomeLayoutStore.Card(
-                id = id,
-                type = HomeLayoutStore.CardType.CUSTOM_MASK,
-                refId = cfg.id,
-                articleId = aid,
-                colSpan = 1,
-                rowSpan = 1,
-                title = cfg.name
-            )
-        }
-    }
-    return out
-}
-
-// ── 首页悬浮层（底部导航栏之上）──
-
-/** 悬浮元素的安全底距 = 导航栏高(64dp) + 栏底距(14dp) + 间距(12dp)，再叠加 navigationBarsPadding() */
-private val FLOATING_BOTTOM_PADDING = 90.dp
-
-/** 底栏收起后「完成」按钮的贴底底距；与 [FLOATING_BOTTOM_PADDING] 之差即按钮的避让行程 */
-private val DONE_BUTTON_DOCKED_BOTTOM = 16.dp
-
-/** 学习数据弹窗自动收起延时（点详情 / 关闭可提前） */
-private const val STATS_POPUP_AUTO_DISMISS_MS = 6000L
-
-/** 下拉揭示区最大行程：滚到顶再继续下拉这么多即到顶（跟手 + 阻尼渐重）。 */
-private val HOME_PULL_MAX = 140.dp
-
-/**
- * 下拉揭示的「到位」判定点：拉满行程的这一成才给一次 Threshold 触感。
- * 太早响等于没意义（还没拉开就报到位），太晚（=1f）在窄屏上几乎碰不到。
- */
-private const val HOME_PULL_HAPTIC_FRACTION = 0.55f
-
-/**
- * 下拉位移「跟手积累」是否允许：**仅限用户拖拽（手指按住）**。
- *
- * 松手后的惯性帧（fling）不得再扩大位移——惯性帧会把品牌区继续往外拽、并抢占
- * （取消）松手回弹动画（Animatable 互斥锁），惯性结束又无收尾回调 ⇒ 品牌区停在
- * 露出态不再自动收回（真机 bug）。回归测试见 HomePullTest。
- */
-internal fun shouldAccumulateHomePull(source: NestedScrollSource): Boolean =
-    source == NestedScrollSource.Drag
-
-/**
- * 「学习数据」悬浮弹窗：仅当用户**刚做完一次练习**且首页没有学习数据卡片时弹出。
- * 固定悬浮于底部导航栏之上（见 [FLOATING_BOTTOM_PADDING]），不随内容滚动。
- */
-@Composable
-private fun StatsPopupCard(
-    practices: Int,
-    rate: Float,
-    blanks: Int,
-    onViewDetails: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    GlassCard(
-        modifier = modifier,
-        shape = SmoothRoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        onClick = onViewDetails,
-    ) {
-        Column(
-            modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(com.ilyskyo.blancall.R.string.study_data),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.weight(1f))
-                val dismissSrc = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        // 小圆钮用 Icon 档（收得最多才看得见），涟漪关掉
-                        .pressFeedback(dismissSrc, PressTier.Icon)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .clickable(
-                            interactionSource = dismissSrc,
-                            indication = null,
-                            onClick = onDismiss
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AppIcon(
-                        kind = AppIconKind.Close,
-                        modifier = Modifier.size(15.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        contentDescription = stringResource(com.ilyskyo.blancall.R.string.close)
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth().padding(end = 6.dp)) {
-                StatMetric(
-                    "$practices",
-                    stringResource(com.ilyskyo.blancall.R.string.stat_total_practices),
-                    MaterialTheme.colorScheme.primary,
-                    Modifier.weight(1f)
-                )
-                StatMetric(
-                    "${(rate * 100).toInt()}%",
-                    stringResource(com.ilyskyo.blancall.R.string.stat_accuracy),
-                    MaterialTheme.colorScheme.primary,
-                    Modifier.weight(1f)
-                )
-                StatMetric(
-                    "$blanks",
-                    stringResource(com.ilyskyo.blancall.R.string.total_blanks),
-                    MaterialTheme.colorScheme.primary,
-                    Modifier.weight(1f)
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Button(
-                onClick = onViewDetails,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = 6.dp)
-                    .height(44.dp),
-                shape = SmoothRoundedCornerShape(14.dp)
-            ) {
-                Text(stringResource(com.ilyskyo.blancall.R.string.view_details), style = MaterialTheme.typography.labelLarge)
-            }
-            // 练习后弹层的赞赏入口（形态与门控见 ui/common/DonationInvite.kt）。
-            // 本卡外层 GlassCard 带整卡 onClick（点卡进详情），这个入口自己带 clickable，
-            // 命中测试优先内层 —— 点它是开赞赏弹层，不会误进详情。
-            // 已知代价：本弹层 6 秒自动收起，这一行能停留的时间很短；闸门一周才放行一次，
-            // 所以三处位置里它命中率最低，属于「顺便」而不是主力。
-            DonationInviteRow(slot = "home_popup", modifier = Modifier.padding(end = 6.dp))
-        }
-    }
-}
-
-/** 弹窗内的单个数值指标：大号数字 + 小字说明 */
-@Composable
-private fun StatMetric(value: String, label: String, accent: Color, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            value,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = accent,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            maxLines = 1,
-        )
-    }
-}

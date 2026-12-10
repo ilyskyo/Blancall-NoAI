@@ -128,6 +128,8 @@ internal object StatsRepository {
                     modeCorrect[2] += r.correctCount
                     modeBlanks[2] += r.totalBlanks
                 }
+                // 问答默写只进总量/时长/错因，不挤进三种基础挖空的分桶
+                PracticeMode.QA -> Unit
                 null -> Unit
             }
 

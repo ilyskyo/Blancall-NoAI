@@ -167,11 +167,9 @@ The source code is released under the **MIT License** (see the [LICENSE](LICENSE
 
 > **Scope note**: The MIT commercial grant applies to this project's source code. The sole exception is the bundled handwriting recognition model weights (`app/src/main/assets/hccr`, `hccr_en`), which are excluded from the commercial grant due to training-data licensing and are provided for learning and research only (see below).
 
-### Fonts
+### App icon
 
-The circular mark on the app icon is rendered with a glyph from **LXGW Neo XiHei**, derived from "IPAex Gothic", under **SIL Open Font License 1.1** and **IPA Font License 1.0** — free for commercial use and bundling.
-
-- Repository: https://github.com/lxgw/LxgwNeoXiHei
+The app icon is an original Blancall vector asset released under the MIT License; it does not use third-party font glyphs or logos.
 
 ### FSRS spaced repetition
 

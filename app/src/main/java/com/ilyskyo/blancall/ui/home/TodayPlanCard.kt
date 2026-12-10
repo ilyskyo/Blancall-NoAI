@@ -3,13 +3,16 @@
 
 package com.ilyskyo.blancall.ui.home
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +58,8 @@ internal fun TodayPlanCard(
     dailyPracticeGoal: Int,
     /** 面板里的「在今日计划卡上显示目标进度」，关掉后这一行不渲染（目标本身仍参与提醒口径） */
     showDailyGoal: Boolean,
+    /** 数据首载未完成：显示加载态，不能先说「今天没有安排」 */
+    loading: Boolean = false,
 ) {
     GlassCard(
         modifier = Modifier
@@ -141,7 +146,14 @@ internal fun TodayPlanCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             if (plan.items.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                if (allScheduledPaused && pausedArticleCount > 0) {
+                if (loading) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    }
+                } else if (allScheduledPaused && pausedArticleCount > 0) {
                     TextButton(
                         onClick = onOpenFlow,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
@@ -241,7 +253,7 @@ private fun itemTitle(item: StudyCoach.Item): String = when (item.kind) {
     StudyCoach.Kind.START_ARTICLE -> stringResource(R.string.today_plan_start_article, item.title)
     StudyCoach.Kind.WEAK_ARTICLE -> item.title
     StudyCoach.Kind.MISTAKE_DRILL -> stringResource(R.string.today_plan_mistakes)
-    StudyCoach.Kind.SENTENCE_CARDS -> stringResource(R.string.today_plan_sentence_cards)
+    StudyCoach.Kind.KNOWLEDGE_CARDS -> stringResource(R.string.today_plan_knowledge_cards)
     StudyCoach.Kind.DAILY_GOAL -> stringResource(R.string.today_plan_daily_goal)
 }
 
@@ -256,6 +268,6 @@ private fun itemDetail(item: StudyCoach.Item): String = when (item.kind) {
         if (item.count > 0) stringResource(R.string.today_plan_weak_detail, item.count)
         else stringResource(R.string.weak_articles_title)
     StudyCoach.Kind.MISTAKE_DRILL -> stringResource(R.string.today_plan_mistake_detail, item.count)
-    StudyCoach.Kind.SENTENCE_CARDS -> stringResource(R.string.today_plan_sentence_detail, item.count)
+    StudyCoach.Kind.KNOWLEDGE_CARDS -> stringResource(R.string.today_plan_knowledge_detail, item.count)
     StudyCoach.Kind.DAILY_GOAL -> stringResource(R.string.today_plan_goal_detail, item.count)
 }

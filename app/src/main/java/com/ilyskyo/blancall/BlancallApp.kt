@@ -10,6 +10,8 @@ import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.HomeLayoutStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardReconciler
 import com.ilyskyo.blancall.data.repository.RecordRepository
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.notification.NotificationHelper
@@ -29,6 +31,10 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
  */
 class BlancallApp : Application() {
 
+    /**
+     * 26–32 的应用内语言只注入 Activity 的 resources 时，通知/小组件/Worker 仍读系统语言。
+     * 这里把 Application 的 base context 也包一次；33+ 由框架 per-app locale 负责，wrap 原样返回。
+     */
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(com.ilyskyo.blancall.ui.common.AppLocale.wrap(base))
     }
@@ -39,6 +45,8 @@ class BlancallApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 33+ 首次启动：把 Android 12 时代只写在本地偏好里的语言 tag 迁进框架，
+        // 否则系统升级后界面会静默回到系统语言。
         runCatching { com.ilyskyo.blancall.ui.common.AppLocale.migrateLegacyTag(this) }
 
         // 开发期主线程 IO / 资源泄漏检测：仅 debug 生效（penaltyLog 只打日志，不改变发布行为）
@@ -115,12 +123,27 @@ class BlancallApp : Application() {
                 // 首页首帧依赖的几份存储：文章库/练习记录各自在 getInstance 里起加载线程，
                 // 首页布局则是 remember 初始化时同步读盘。全部提前到这里触发，
                 // 让读盘与启动屏重叠，首页组合时拿到的已是缓存。
-                FsrsStateStore.getInstance(appFilesDir.resolve("fsrs_state.json").absolutePath)
+                val fsrs = FsrsStateStore.getInstance(appFilesDir.resolve("fsrs_state.json").absolutePath)
                 ArticleRepository.getInstance(appFilesDir.resolve("articles.json").absolutePath)
                 RecordRepository.getInstance(appFilesDir.resolve("records.json").absolutePath)
                 TagStore.getInstance(appFilesDir).snapshot()
                 HomeLayoutStore.getInstance(appFilesDir).getCards()
+                // 跨库对账：问答卡记忆状态与配置分文件写，删配置时若进程被杀会留下孤儿键。
+                // 只在配置可读时清理（读盘失败会整体跳过，绝不误删进度）。
+                runCatching {
+                    kotlinx.coroutines.runBlocking { fsrs.awaitLoaded() }
+                    KnowledgeCardReconciler.pruneOrphanQaStates(
+                        KnowledgeCardConfigStore.getInstance(appFilesDir),
+                        fsrs,
+                    )
+                }
             } catch (_: Exception) { }
+            // 上次进程若在「文章删除撤销窗口」内被杀，这里补完级联清理。
+            // 放在预热 try 之外：某一项预热失败不能连带跳过删除兜底。
+            runCatching {
+                com.ilyskyo.blancall.data.repository.ArticleDeletionManager
+                    .recoverPending(this@BlancallApp)
+            }
         }
     }
 }

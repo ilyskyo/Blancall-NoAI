@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.import
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import com.ilyskyo.blancall.ui.common.FadeDialogWindow
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import android.net.Uri
@@ -56,21 +58,21 @@ import com.ilyskyo.blancall.ui.theme.AppPrefs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ilyskyo.blancall.util.FileTextExtractor
+import com.ilyskyo.blancall.util.ImportLimits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.widget.Toast
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /** 大文件阈值（字符数），超过则提示拆分以避免挖空时卡顿 */
 private const val LARGE_FILE_THRESHOLD = 5000
 
-/** 内容硬上限（字符数）：超过此长度拒绝接受，避免 TextField 渲染卡顿/OOM */
-private const val MAX_CONTENT_LENGTH = 50000
-
 /** 标题建议/截断长度 */
 private const val TITLE_TRUNCATE_LENGTH = 60
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImportScreen(navController: NavController) {
     val articleViewModel: ArticleViewModel = viewModel()
@@ -146,8 +148,8 @@ fun ImportScreen(navController: NavController) {
             }
             if (openClozeEditor) {
                 // 用挖空编辑页替换导入页：从挖空页返回时直接回到来源页（导入已完成，不再回到本页）
-                navController.navigate("custom_cloze_edit/$articleId") {
-                    popUpTo("import") { inclusive = true }
+                navController.navigate(AppRoutes.customClozeEdit(articleId)) {
+                    popUpTo(AppRoutes.IMPORT) { inclusive = true }
                 }
             } else {
                 navController.popBackStack()
@@ -170,11 +172,13 @@ fun ImportScreen(navController: NavController) {
                         FileTextExtractor.extractTextWithInfo(context, it)
                     }
                     val text = result.text
-                    if (text.length > MAX_CONTENT_LENGTH) {
+                    // 上限由设置里的「导入大小限制」决定；关闭时 maxContentChars = Int.MAX_VALUE，不截断
+                    val maxChars = ImportLimits.maxContentChars
+                    if (text.length > maxChars) {
                         Toast.makeText(context, resources.getQuantityString(
-                        com.ilyskyo.blancall.R.plurals.import_truncated, text.length, text.length, MAX_CONTENT_LENGTH,
+                        com.ilyskyo.blancall.R.plurals.import_truncated, text.length, text.length, maxChars,
                     ), Toast.LENGTH_LONG).show()
-                        content = text.take(MAX_CONTENT_LENGTH)
+                        content = text.take(maxChars)
                     } else {
                         content = text
                     }
@@ -216,7 +220,6 @@ fun ImportScreen(navController: NavController) {
             .fillMaxSize()
             .statusBarsPadding()
             .imePadding()
-            .navigationBarsPadding()
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -232,10 +235,8 @@ fun ImportScreen(navController: NavController) {
         ) {
             BackButton(onClick = { navController.popBackStack() })
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(com.ilyskyo.blancall.R.string.import_text_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
+            TopBarTitle(
+                text = stringResource(com.ilyskyo.blancall.R.string.import_text_title)
             )
         }
 
@@ -249,9 +250,9 @@ fun ImportScreen(navController: NavController) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterChip(
                 selected = !useFileImport,
@@ -273,6 +274,12 @@ fun ImportScreen(navController: NavController) {
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             )
+            FilterChip(
+                selected = false,
+                onClick = { navController.navigate(AppRoutes.IMPORT_DOC) },
+                label = { Text(stringResource(com.ilyskyo.blancall.R.string.document_import_title)) },
+                shape = SmoothRoundedCornerShape(8.dp),
+            )
         }
 
         // 已选可预览文件时提供「预览文件」：在 app 内直接查看（PDF 原版渲染，其余提取文本）
@@ -289,8 +296,10 @@ fun ImportScreen(navController: NavController) {
                         }
                         if (f != null) {
                             navController.navigate(
-                                "pdf_preview?asset=${Uri.encode(f.absolutePath)}" +
-                                    "&title=${Uri.encode(title.trim())}"
+                                AppRoutes.pdfPreview(
+                                    Uri.encode(f.absolutePath),
+                                    Uri.encode(title.trim()),
+                                )
                             )
                         }
                     }
@@ -458,7 +467,7 @@ fun ImportScreen(navController: NavController) {
         } else {
             OutlinedTextField(
                 value = content,
-                onValueChange = { content = it.take(MAX_CONTENT_LENGTH) },
+                onValueChange = { content = it.take(ImportLimits.maxContentChars) },
                 label = { Text(stringResource(com.ilyskyo.blancall.R.string.paste_text_hint)) },
                 trailingIcon = {
                     val fullscreenCd = stringResource(com.ilyskyo.blancall.R.string.fullscreen_input)
@@ -525,6 +534,8 @@ fun ImportScreen(navController: NavController) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // 页面正文已铺到屏底，只有这排固定按钮需要让位系统导航条
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -579,7 +590,11 @@ fun ImportScreen(navController: NavController) {
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), SmoothRoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("📝", fontSize = 22.sp)
+                        AppIcon(
+                            kind = AppIconKind.Edit,
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
@@ -699,7 +714,7 @@ fun ImportScreen(navController: NavController) {
             ) {
                 OutlinedTextField(
                     value = content,
-                    onValueChange = { content = it.take(MAX_CONTENT_LENGTH) },
+                    onValueChange = { content = it.take(ImportLimits.maxContentChars) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 400.dp),

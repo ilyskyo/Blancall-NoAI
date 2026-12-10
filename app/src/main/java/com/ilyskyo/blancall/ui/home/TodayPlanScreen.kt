@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.home
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +21,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -48,14 +53,16 @@ import com.ilyskyo.blancall.algorithm.StudyCoach
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.InProgressPracticeStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
 import com.ilyskyo.blancall.data.repository.RecordRepository
-import com.ilyskyo.blancall.data.repository.SentenceCardStore
+import com.ilyskyo.blancall.data.repository.KnowledgeCardStore
 import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.heroElement
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.navigation.navigateToTab
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.theme.Macaron
@@ -64,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.temporal.ChronoUnit
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 「今日计划」展开页：首页那张卡点开后看到的**全部今日内容**。
@@ -86,6 +94,13 @@ fun TodayPlanScreen(navController: NavController) {
         ArticleRepository.getInstance(context.filesDir.resolve("articles.json").absolutePath)
     }
     val articles by articleRepo.allArticles.collectAsState(initial = emptyList())
+    // 文章库异步读盘：首帧空表不能当成「没有文章」
+    val articlesReady = rememberDataReady(
+        load = { articleRepo.awaitLoaded() },
+        hasStoredData = { articleRepo.loadedSnapshot().isNotEmpty() },
+        hasObservedData = { articles.isNotEmpty() },
+    )
+    var fsrsReady by remember { mutableStateOf(false) }
 
     var states by remember { mutableStateOf(fsrsStore.allStates()) }
     var pauses by remember { mutableStateOf(fsrsStore.pausedArticles()) }
@@ -98,6 +113,7 @@ fun TodayPlanScreen(navController: NavController) {
         pauses = fsrsStore.pausedArticles()
         sentenceStates = fsrsStore.allSentenceStates()
         enrolled = fsrsStore.enrolledArticles()
+        fsrsReady = true
     }
 
     // 跨午夜自动换桶（与任务流、统计页同款分钟 ticker）
@@ -114,6 +130,12 @@ fun TodayPlanScreen(navController: NavController) {
         RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath)
     }
     val allRecords by recordRepo.records.collectAsState()
+    // 记录库异步读盘：判断「练过没有」不能只看首帧空表
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
 
     // ── 计划设置面板要的两样东西：预算输入与「今天预估多少分钟」。
     // 与首页同一个 StudyCoach 口径，面板里的预估才不会和卡片副标题对不上 ──
@@ -122,20 +144,60 @@ fun TodayPlanScreen(navController: NavController) {
     val goalMinutes by ReminderPrefs.goalMinutesFlow.collectAsState()
     val dailyPracticeGoal by ReminderPrefs.dailyPracticeGoalFlow.collectAsState()
     val examEpochDay by ReminderPrefs.examEpochDayFlow.collectAsState()
-    val rawResumables by produceState(emptyList<StudyCoach.InProgressPractice>(), articles) {
-        value = if (articles.isEmpty()) emptyList()
-        else withContext(Dispatchers.IO) { InProgressPracticeStore.scan(context.filesDir) }
-    }
-    val todaySentenceKey by produceState<String?>(null, nowTick) {
-        val today = DayBucket.localDate(nowTick).toString()
-        value = withContext(Dispatchers.IO) {
-            SentenceCardStore.getInstance(context.filesDir).today()
-                ?.takeIf { it.date == today }?.key
+    var resumablesDone by remember { mutableStateOf(false) }
+    val rawResumables by produceState(emptyList<StudyCoach.InProgressPractice>(), articles, articlesReady) {
+        if (articles.isEmpty()) {
+            value = emptyList()
+            // 空库也要等文章库读盘完成才算「扫描完成」，否则会停在加载态
+            if (articlesReady) resumablesDone = true
+        } else {
+            value = withContext(Dispatchers.IO) { InProgressPracticeStore.scan(context.filesDir) }
+            resumablesDone = true
         }
     }
+    var todayKnowledgeCardKeyDone by remember { mutableStateOf(false) }
+    val todayKnowledgeCardKey by produceState<String?>(null, nowTick) {
+        val today = DayBucket.localDate(nowTick).toString()
+        value = withContext(Dispatchers.IO) {
+            KnowledgeCardStore.getInstance(context.filesDir).today()
+                ?.takeIf { it.date == today }?.key
+        }
+        todayKnowledgeCardKeyDone = true
+    }
+    // 配置卡键 → 文章 id：问答卡的到期数不能因为没有可解析的文章 id 而被漏掉。
+    val knowledgeCardConfigStore = remember {
+        KnowledgeCardConfigStore.getInstance(context.filesDir)
+    }
+    var cardArticleIds by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var configuredArticleIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var cardArticleIdsDone by remember { mutableStateOf(false) }
+    var configRevision by remember { mutableIntStateOf(0) }
+    // 从知识卡片配置页返回时重读：配置改了，到期问答卡统计必须跟着更新。
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) configRevision++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(configRevision) {
+        val configs = withContext(Dispatchers.IO) { knowledgeCardConfigStore.selectedConfigs() }
+        cardArticleIds = buildMap {
+            configs.forEach { (articleId, cfg) ->
+                cfg.entries.forEach { put(it.key, articleId) }
+            }
+        }
+        configuredArticleIds = configs.keys
+        cardArticleIdsDone = true
+    }
+    // 计划内容依赖文章 / 记录 / FSRS / 未完成练习扫描：全部就绪前不渲染清单，
+    // 否则会先闪一屏「今天没有要做的事」。
+    val dataReady = articlesReady && recordsReady && fsrsReady && resumablesDone &&
+        todayKnowledgeCardKeyDone && cardArticleIdsDone
     val prepared = remember(
         articles, allRecords, states, pauses, sentenceStates, enrolled, reviewTemplate,
-        rawResumables, todaySentenceKey,
+        rawResumables, todayKnowledgeCardKey, cardArticleIds, configuredArticleIds,
     ) {
         StudyCoach.prepare(
             StudyCoach.Source(
@@ -146,7 +208,9 @@ fun TodayPlanScreen(navController: NavController) {
                 sentenceStates = sentenceStates,
                 template = reviewTemplate,
                 resumables = rawResumables,
-                todaySentenceKey = todaySentenceKey,
+                todayKnowledgeCardKey = todayKnowledgeCardKey,
+                cardArticleIds = cardArticleIds,
+                configuredArticleIds = configuredArticleIds,
                 enrolled = enrolled,
             )
         )
@@ -171,18 +235,18 @@ fun TodayPlanScreen(navController: NavController) {
     val dueNow = remember(snapshot, resumableIds) {
         snapshot.input.dueArticles.filter { it.articleId !in resumableIds }
     }
-    val sentenceDue = snapshot.sentenceTotalDue
-    // 每日一句即使没到期也属于「今天可以做的事」：首页的句子卡常驻，计划页不能把它藏起来。
-    val sentenceStatus = remember(todaySentenceKey, sentenceStates, nowTick) {
-        todaySentenceKey?.let { key ->
-            sentenceStatusLine(context, sentenceStates[key], nowTick)
+    val cardDue = snapshot.knowledgeCardTotalDue
+    // 每日知识卡片即使没到期也属于「今天可以做的事」：首页的卡片常驻，计划页不能把它藏起来。
+    val cardStatus = remember(todayKnowledgeCardKey, sentenceStates, nowTick) {
+        todayKnowledgeCardKey?.let { key ->
+            knowledgeCardStatusLine(context, sentenceStates[key], nowTick)
         }
     }
-    val showSentence = sentenceStatus != null || sentenceDue > 0
-    val sentenceSummaryCount = if (sentenceStatus != null) {
-        1 + snapshot.sentenceOtherDue
+    val showKnowledgeCard = cardStatus != null || cardDue > 0
+    val cardSummaryCount = if (cardStatus != null) {
+        1 + snapshot.knowledgeCardOtherDue
     } else {
-        sentenceDue
+        cardDue
     }
     val mistakeCount = snapshot.mistakeCount
     val weakest = remember(snapshot, resumableIds, dueNow) {
@@ -193,7 +257,7 @@ fun TodayPlanScreen(navController: NavController) {
     val goalGap = (snapshot.input.dailyPracticeGoal - snapshot.input.todayPracticeCount)
         .coerceAtLeast(0)
     val actionableCount = resumables.size + dueNow.size +
-        (if (showSentence) 1 else 0) +
+        (if (showKnowledgeCard) 1 else 0) +
         (if (weakest != null) 1 else 0) +
         (if (mistakeCount > 0) 1 else 0) +
         (if (goalGap > 0) 1 else 0)
@@ -220,14 +284,12 @@ fun TodayPlanScreen(navController: NavController) {
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
-                    stringResource(R.string.today_plan_all_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                TopBarTitle(
+                    stringResource(R.string.today_plan_all_title)
                 )
                 Spacer(Modifier.weight(1f))
                 // 管理（暂停 / 改期 / 全部暂停）仍是任务流的职责，这里只留入口
-                TextButton(onClick = { navController.navigate("study_flow") }) {
+                TextButton(onClick = { navController.navigate(AppRoutes.STUDY_FLOW) }) {
                     Text(
                         stringResource(R.string.today_plan_all_manage),
                         style = MaterialTheme.typography.labelMedium,
@@ -243,6 +305,14 @@ fun TodayPlanScreen(navController: NavController) {
                 }
             }
 
+            if (!dataReady) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -259,7 +329,7 @@ fun TodayPlanScreen(navController: NavController) {
                         hasAny = hasAny,
                         resumeCount = resumables.size,
                         dueCount = dueNow.size,
-                        sentenceCount = sentenceSummaryCount,
+                        cardCount = cardSummaryCount,
                         mistakeCount = mistakeCount,
                         todayPracticeCount = snapshot.input.todayPracticeCount,
                         dailyPracticeGoal = dailyPracticeGoal,
@@ -281,7 +351,7 @@ fun TodayPlanScreen(navController: NavController) {
                             action = stringResource(R.string.continue_action),
                             accent = Macaron.continueP().accent,
                             onClick = {
-                                navController.navigate("practice/${item.articleId}?resume=true")
+                                navController.navigate(AppRoutes.practice(item.articleId, resume = true))
                             },
                         )
                     }
@@ -296,7 +366,7 @@ fun TodayPlanScreen(navController: NavController) {
                             article = article,
                             now = nowTick,
                             onClick = {
-                                navController.navigate("practice/${article.articleId}?mode=SENTENCE")
+                                navController.navigate(AppRoutes.practice(article.articleId, mode = "SENTENCE"))
                             },
                         )
                     }
@@ -315,25 +385,29 @@ fun TodayPlanScreen(navController: NavController) {
                             accent = Macaron.warn().accent,
                             onClick = {
                                 navController.navigate(
-                                    "practice/${weakest.articleId}?mode=SENTENCE&sectionMode=WEAKNESS"
+                                    AppRoutes.practice(
+                                        weakest.articleId,
+                                        mode = "SENTENCE",
+                                        sectionMode = "WEAKNESS",
+                                    )
                                 )
                             },
                         )
                     }
                 }
 
-                if (showSentence) {
-                    item(key = "plan_sentence") {
+                if (showKnowledgeCard) {
+                    item(key = "plan_knowledge_card") {
                         PlanTaskRow(
-                            title = stringResource(R.string.sentence_cards),
-                            meta = sentenceMeta(
-                                status = sentenceStatus,
-                                otherDue = snapshot.sentenceOtherDue,
-                                totalDue = sentenceDue,
+                            title = stringResource(R.string.knowledge_cards),
+                            meta = knowledgeCardMeta(
+                                status = cardStatus,
+                                otherDue = snapshot.knowledgeCardOtherDue,
+                                totalDue = cardDue,
                             ),
                             action = stringResource(R.string.review_action),
                             accent = Macaron.info().accent,
-                            onClick = { navController.navigate("sentence_cards") },
+                            onClick = { navController.navigate(AppRoutes.knowledgeCards()) },
                         )
                     }
                 }
@@ -345,7 +419,7 @@ fun TodayPlanScreen(navController: NavController) {
                             meta = stringResource(R.string.today_plan_mistake_detail, mistakeCount),
                             action = stringResource(R.string.ov_next_step_go_mistakes),
                             accent = Macaron.lavender().accent,
-                            onClick = { navController.navigate("mistakes") },
+                            onClick = { navController.navigate(AppRoutes.mistakes()) },
                         )
                     }
                 }
@@ -357,7 +431,7 @@ fun TodayPlanScreen(navController: NavController) {
                             meta = stringResource(R.string.today_plan_goal_detail, goalGap),
                             action = stringResource(R.string.ov_next_step_go_articles),
                             accent = Macaron.continueP().accent,
-                            onClick = { navController.navigateToTab("list") },
+                            onClick = { navController.navigateToTab(AppRoutes.LIST) },
                         )
                     }
                 }
@@ -367,7 +441,7 @@ fun TodayPlanScreen(navController: NavController) {
                     item(key = "plan_paused") {
                         val onlyPaused = !hasAny && snapshot.allScheduledPaused
                         TextButton(
-                            onClick = { navController.navigate("study_flow") },
+                            onClick = { navController.navigate(AppRoutes.STUDY_FLOW) },
                             contentPadding = PaddingValues(0.dp)
                         ) {
                             Text(
@@ -386,6 +460,7 @@ fun TodayPlanScreen(navController: NavController) {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -407,7 +482,7 @@ private fun PlanHero(
     hasAny: Boolean,
     resumeCount: Int,
     dueCount: Int,
-    sentenceCount: Int,
+    cardCount: Int,
     mistakeCount: Int,
     todayPracticeCount: Int,
     dailyPracticeGoal: Int,
@@ -434,7 +509,7 @@ private fun PlanHero(
                 if (hasAny) {
                     stringResource(
                         R.string.today_plan_board_summary,
-                        resumeCount, dueCount, sentenceCount, mistakeCount
+                        resumeCount, dueCount, cardCount, mistakeCount
                     )
                 } else {
                     stringResource(R.string.today_plan_all_empty)
@@ -558,15 +633,15 @@ private fun PlanTaskRow(
 }
 
 @Composable
-private fun sentenceMeta(status: String?, otherDue: Int, totalDue: Int): String = when {
-    // 与首页句子卡同一句状态：第一次记忆 / 待复习 · 上次 N 天前 / 已记录 · 下次 M 天后
+private fun knowledgeCardMeta(status: String?, otherDue: Int, totalDue: Int): String = when {
+    // 与首页知识卡片同一套状态：第一次记忆 / 待复习 · 上次 N 天前 / 已记录 · 下次 M 天后
     status != null && otherDue > 0 -> {
         status + " · " + pluralStringResource(
-            R.plurals.pending_sentences_hint, otherDue, otherDue
+            R.plurals.pending_knowledge_cards_hint, otherDue, otherDue
         )
     }
     status != null -> status
-    else -> stringResource(R.string.today_plan_sentence_detail, totalDue)
+    else -> stringResource(R.string.today_plan_knowledge_detail, totalDue)
 }
 
 @Composable
@@ -575,6 +650,7 @@ private fun resumeMeta(item: StudyCoach.Resumable): String {
         "SENTENCE" -> stringResource(R.string.cloze_mode_sentence)
         "WORD" -> stringResource(R.string.cloze_mode_word)
         "REVERSE" -> stringResource(R.string.cloze_mode_reverse)
+        "QA" -> stringResource(R.string.qa_dictation)
         else -> stringResource(R.string.practice_short)
     }
     return modeLabel + " · " + stringResource(

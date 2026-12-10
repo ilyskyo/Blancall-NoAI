@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.home
@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -69,7 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.algorithm.SentenceCloze
-import com.ilyskyo.blancall.data.repository.DailySentenceCoordinator
+import com.ilyskyo.blancall.data.model.KnowledgeCardKind
+import com.ilyskyo.blancall.data.repository.KnowledgeCardCoordinator
 import com.ilyskyo.blancall.ui.common.PressTier
 import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.common.AppIcon
@@ -86,8 +88,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
- * 「句子卡片」大卡片界面的视图层（自 SentenceCardScreen 拆出，组织方式对齐 HomeCardViews）。
- * 全部为无状态组件，状态与手势由 SentenceCardScreen 持有与组装。
+ * 「句子卡片」大卡片界面的视图层（自 KnowledgeCardScreen 拆出，组织方式对齐 HomeCardViews）。
+ * 全部为无状态组件，状态与手势由 KnowledgeCardScreen 持有与组装。
  */
 
 /**
@@ -100,8 +102,8 @@ import kotlinx.coroutines.delay
  * 不是把这一块换成另一块 —— 换卡时进度按 `item.key` 立即归零，防漏答案。
  */
 @Composable
-internal fun SentenceCardFace(
-    item: DailySentenceCoordinator.QueueItem,
+internal fun KnowledgeCardFace(
+    item: KnowledgeCardCoordinator.QueueItem,
     state: FsrsEngine.CardState?,
     now: Long,
     /** 来源文章的标签（最多 2 枚 + 「+N」；空列表不占位） */
@@ -127,8 +129,13 @@ internal fun SentenceCardFace(
     // 「首次也遮挡」——那时新句也走正反面（先挖空，点「显示答案」读全文）。
     // **刻意不含 `!revealed`**：揭晓是这张卡内部的一段过渡（见 revealAnim），不是"换一个面"——
     // 把它算进来，揭晓那一帧整块会被换成另一段布局，那正是要治的硬切。
-    val recallFace = clozeEnabled && !rated && hidesAnything &&
-        ((state?.reviewCount ?: 0) > 0 || clozeNewEnabled)
+    val recallFace = if (item.hasPrompt) {
+        // 问答卡没有「第一次先认读」的例外：问题负责提示，答案必须先回忆。
+        !rated
+    } else {
+        clozeEnabled && !rated && hidesAnything &&
+            ((state?.reviewCount ?: 0) > 0 || clozeNewEnabled)
+    }
     // 揭晓进度（0 = 只给线索，1 = 整句）：驱动"空位横条退场 + 被藏住的字入场"，全程零重排。
     // 按 [item.key] remember ⇒ 换卡的那一帧就是 0；换卡时再 snap 一次兜底，
     // 否则上一张的进度会以"答案正在淡出"的形式挂在新卡上（等于替他漏答案）。
@@ -152,7 +159,13 @@ internal fun SentenceCardFace(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (item.title.isNotBlank()) stringResource(com.ilyskyo.blancall.R.string.sentence_source_title, item.title) else stringResource(com.ilyskyo.blancall.R.string.sentence_cards),
+                    when {
+                        item.hasPrompt -> if (item.articleId > 0L && item.title.isNotBlank()) {
+                            stringResource(com.ilyskyo.blancall.R.string.knowledge_card_source_title, item.title)
+                        } else stringResource(com.ilyskyo.blancall.R.string.qa_card_label)
+                        item.title.isNotBlank() -> stringResource(com.ilyskyo.blancall.R.string.knowledge_card_source_title, item.title)
+                        else -> stringResource(com.ilyskyo.blancall.R.string.knowledge_cards)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     // 可点回原文时用主色：灰色小字看起来只是来源标注，没人会去点
                     color = if (onOpenArticle != null) {
@@ -206,7 +219,30 @@ internal fun SentenceCardFace(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (recallFace) {
+                    if (item.hasPrompt) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                item.question.orEmpty(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                lineHeight = 36.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                            if (!recallFace || revealed) {
+                                Spacer(Modifier.height(18.dp))
+                                Text(
+                                    item.text,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    lineHeight = 36.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = if (rated) 1f else revealAnim.value
+                                    },
+                                )
+                            }
+                        }
+                    } else if (recallFace) {
                         // 揭晓 = 同一句话换可见度：横条退、藏住的字进，排版一步不动
                         ClozeCueText(
                             text = item.text,
@@ -227,7 +263,7 @@ internal fun SentenceCardFace(
                 }
             }
             Text(
-                sentenceCardStatus(context, state, now),
+                knowledgeCardFaceStatus(context, state, now),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (rated) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
@@ -422,7 +458,7 @@ internal fun RatingButton(
  * 高度与带间隔的两行评级键对齐（60dp），揭晓时底部区不会跳高度。
  */
 @Composable
-internal fun SentenceRevealButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun KnowledgeCardRevealButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     // 字符串先取再进 semantics：semantics 的 lambda 不是 @Composable 上下文，
     // stringResource 直接写在里面编译不过（10-11 轮 i18n 抽取时踩过）。
     val label = stringResource(com.ilyskyo.blancall.R.string.show_answer)
@@ -448,7 +484,7 @@ internal fun SentenceRevealButton(onClick: () -> Unit, modifier: Modifier = Modi
 
 /** 队列为空（无文章 / 无合格句）时的空态 */
 @Composable
-internal fun SentenceEmptyView(
+internal fun KnowledgeCardEmptyView(
     onBack: () -> Unit,
     onImport: () -> Unit,
     onOpenFlow: () -> Unit,
@@ -456,6 +492,9 @@ internal fun SentenceEmptyView(
     noArticles: Boolean,
     allPaused: Boolean,
     pausedCount: Int,
+    onAddCustom: (() -> Unit)? = null,
+    aiActionLabel: String? = null,
+    onAiAction: (() -> Unit)? = null,
 ) {
     // 空态必须说清「为什么空」并给出真的能解决它的那一条路：
     // 旧版无论没文章、全暂停还是筛不出句子，都写「先去导入一篇文章吧」，按钮却是「返回」——
@@ -467,7 +506,7 @@ internal fun SentenceEmptyView(
             com.ilyskyo.blancall.R.string.flow_filter_paused,
             pausedCount,
         )
-        else -> stringResource(com.ilyskyo.blancall.R.string.sentence_scope_empty)
+        else -> stringResource(com.ilyskyo.blancall.R.string.knowledge_card_scope_empty)
     }
     val primaryLabel: String?
     val primaryAction: (() -> Unit)?
@@ -511,7 +550,7 @@ internal fun SentenceEmptyView(
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            stringResource(com.ilyskyo.blancall.R.string.no_sentences_today),
+            stringResource(com.ilyskyo.blancall.R.string.no_knowledge_cards_today),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -534,6 +573,14 @@ internal fun SentenceEmptyView(
             ) {
                 Text(primaryLabel, style = MaterialTheme.typography.labelLarge)
             }
+        }
+        if (onAddCustom != null) {
+            TextButton(onClick = onAddCustom) {
+                Text(stringResource(com.ilyskyo.blancall.R.string.qa_card_add))
+            }
+        }
+        if (aiActionLabel != null && onAiAction != null) {
+            TextButton(onClick = onAiAction) { Text(aiActionLabel) }
         }
         if (onClearScope != null && !primaryIsClear) {
             TextButton(onClick = onClearScope) {
@@ -622,12 +669,13 @@ private fun DoneRatingCount(color: Color, label: String, count: Int) {
  * @param onReviewAgain 再复习一轮：全量重新排队（含已学过未到期的句子），从头再学
  */
 @Composable
-internal fun SentenceDoneView(
+internal fun KnowledgeCardDoneView(
     ratedCount: Int,
     againCount: Int,
     hardCount: Int,
     goodCount: Int,
     firstUnrated: Int,
+    kind: KnowledgeCardKind,
     onReviewAgain: () -> Unit,
     onContinue: () -> Unit,
     onBack: () -> Unit,
@@ -738,8 +786,11 @@ internal fun SentenceDoneView(
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            // 队列 = 今日 + 到期 + 全部新句：排空即「所有句子都记完了一轮」，而非仅今日句
-            stringResource(com.ilyskyo.blancall.R.string.round_complete),
+            // 队列 = 今日 + 到期 + 全部新卡：按当前卡型说清「这一轮记完的是什么」
+            stringResource(
+                if (kind == KnowledgeCardKind.QA) com.ilyskyo.blancall.R.string.knowledge_round_complete_qa
+                else com.ilyskyo.blancall.R.string.knowledge_round_complete_sentence
+            ),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -781,7 +832,7 @@ internal fun SentenceDoneView(
                     // 而拼出来的句子既分不了叉，也不会被任何多语言守卫看到（它是 .kt 里的字面量，
                     // 而棘轮守卫只覆盖「统计页族」那几个文件）。
                     pluralStringResource(
-                        com.ilyskyo.blancall.R.plurals.sentence_round_reviewed,
+                        com.ilyskyo.blancall.R.plurals.knowledge_card_round_reviewed,
                         reviewed, reviewed
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -839,5 +890,152 @@ internal fun SentenceDoneView(
                 .doneEnter(stage > 3)
                 .padding(top = 8.dp)
         )
+    }
+}
+
+/**
+ * 「卡型」两段式开关：问答卡片 / 句子卡片。
+ *
+ * 放在大卡片页顶栏下方，常驻显示数量；点击立即切换队列。
+ * 只切换“本次可见的卡型”，不修改任何卡片数据。
+ */
+@Composable
+internal fun KnowledgeCardKindSwitch(
+    selected: KnowledgeCardKind,
+    sentenceCount: Int,
+    qaCount: Int,
+    onSelect: (KnowledgeCardKind) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(com.ilyskyo.blancall.R.string.card_kind),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        KnowledgeCardKindChip(
+            label = stringResource(com.ilyskyo.blancall.R.string.card_kind_qa_count, qaCount),
+            selected = selected == KnowledgeCardKind.QA,
+            onClick = { onSelect(KnowledgeCardKind.QA) },
+        )
+        KnowledgeCardKindChip(
+            label = stringResource(com.ilyskyo.blancall.R.string.card_kind_sentence_count, sentenceCount),
+            selected = selected == KnowledgeCardKind.SENTENCE,
+            onClick = { onSelect(KnowledgeCardKind.SENTENCE) },
+        )
+    }
+}
+
+@Composable
+private fun KnowledgeCardKindChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(SmoothRoundedCornerShape(999.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+            )
+            .pressClick { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * 当前卡型在范围内没有卡时的空态。
+ *
+ * 与“没有文章 / 全部暂停”的空态分开：这里文章和另一种卡都可能在，
+ * 只是用户刚切到的卡型为空 —— 需要告诉他另一种卡还有多少张，并给一键切回。
+ */
+@Composable
+internal fun KnowledgeCardKindEmptyView(
+    kind: KnowledgeCardKind,
+    otherKind: KnowledgeCardKind,
+    otherCount: Int,
+    onSwitchOther: () -> Unit,
+    onAddCards: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    val otherLabel = stringResource(
+        if (otherKind == KnowledgeCardKind.QA) com.ilyskyo.blancall.R.string.card_kind_qa
+        else com.ilyskyo.blancall.R.string.card_kind_sentence
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(
+                if (kind == KnowledgeCardKind.QA) com.ilyskyo.blancall.R.string.card_kind_empty_qa
+                else com.ilyskyo.blancall.R.string.card_kind_empty_sentence
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(com.ilyskyo.blancall.R.string.card_kind_empty_body),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        if (otherCount > 0) {
+            Button(
+                onClick = onSwitchOther,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = SmoothRoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    stringResource(
+                        com.ilyskyo.blancall.R.string.card_kind_switch_other,
+                        otherLabel,
+                        otherCount,
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (onAddCards != null) {
+            OutlinedButton(
+                onClick = onAddCards,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = SmoothRoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    stringResource(com.ilyskyo.blancall.R.string.card_kind_add_action),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onBack) {
+            Text(stringResource(com.ilyskyo.blancall.R.string.back))
+        }
     }
 }

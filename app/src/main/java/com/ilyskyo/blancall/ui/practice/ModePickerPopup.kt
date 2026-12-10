@@ -54,20 +54,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 /**
- * 模式选择结果：基础三模式，或「自定义挖空」（不带 BlancallMode，由调用方导航到
- * 配置列表页 custom_cloze_list 走配置选择流程）。
+ * 模式选择结果：基础三模式、自定义挖空（导航到配置列表页 custom_cloze_list），
+ * 或问答默写（独立页面 qa_dictation，不带 BlancallMode）。
  */
 sealed interface PickerSelection {
     data class Base(val mode: BlancallMode) : PickerSelection
     data object Custom : PickerSelection
+    /** 问答默写：独立页面，复用自建问答卡的问题与答案 */
+    data object QaDictation : PickerSelection
 }
 
 // ── 弹窗尺寸常量 ──
-// 高度估算按内容动态计算：标题区 64dp + 每个模式项 56dp（当前 4 项 ≈ 288dp）。
+// 高度估算按内容动态计算：标题区 64dp + 每个模式项 56dp（当前 5 项 ≈ 344dp）。
 // 估算宁可偏大不可偏小：偏小会导致 DOWN 方向弹出后底部越过屏幕（真机翻车点）。
 private val PopupHeaderEstimateDp = 64.dp
 private val PopupItemEstimateDp = 56.dp
-private val PopupItemCount = 4
+private val PopupItemCount = 5
 private val PopupEstimateDp get() = PopupHeaderEstimateDp + PopupItemEstimateDp * PopupItemCount
 private val PopupWidthDp = 320.dp
 private val PopupMinMarginDp = 16.dp
@@ -428,28 +430,41 @@ private fun ModeListContent(
     data class ModeEntry(
         val label: String,
         val glyph: ModeGlyph,
-        val mode: BlancallMode = BlancallMode.SENTENCE,
-        val custom: Boolean = false
+        val selection: PickerSelection,
     )
     // 只留模式名 + 一枚自绘图形，不带 emoji、不带说明文字：
     // 「句子挖空 / 字词挖空 / 反向默写」本身就是自解释的动词词组，
     // 副标题只是在替用户预先解释一遍，试一次就懂的东西不需要提前讲。
     val entries = listOf(
-        ModeEntry(stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence),
-            ModeGlyph.SENTENCE, BlancallMode.SENTENCE),
-        ModeEntry(stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word),
-            ModeGlyph.WORD, BlancallMode.WORD),
-        ModeEntry(stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse),
-            ModeGlyph.REVERSE, BlancallMode.REVERSE),
-        ModeEntry(stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
-            ModeGlyph.CUSTOM, custom = true)
+        ModeEntry(
+            stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence),
+            ModeGlyph.SENTENCE,
+            PickerSelection.Base(BlancallMode.SENTENCE),
+        ),
+        ModeEntry(
+            stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word),
+            ModeGlyph.WORD,
+            PickerSelection.Base(BlancallMode.WORD),
+        ),
+        ModeEntry(
+            stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse),
+            ModeGlyph.REVERSE,
+            PickerSelection.Base(BlancallMode.REVERSE),
+        ),
+        ModeEntry(
+            stringResource(com.ilyskyo.blancall.R.string.qa_dictation),
+            ModeGlyph.QA,
+            PickerSelection.QaDictation,
+        ),
+        ModeEntry(
+            stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
+            ModeGlyph.CUSTOM,
+            PickerSelection.Custom,
+        ),
     )
-    // ── 错峰窗口：把 containerProgress 切成 4 段不重叠区间，每段 0.25 ──
-    // 标题：[0.0, 0.25] → 容器刚冒出时立刻出现
-    // 项 0：[0.25, 0.5] → 标题后紧跟第一项（"句子挖空"）
-    // 项 1：[0.5, 0.75] → "字词挖空"
-    // 项 2：[0.75, 1.0] → "反向默写"
-    // 不重叠 + 线性插值 → 在容器 tween 曲线节奏下产生"逐个滑出"的视觉
+    // ── 错峰窗口：把 containerProgress 切成 entries.size + 1 段不重叠区间 ──
+    // 标题：[0.0, seg] → 容器刚冒出时立刻出现；随后每个模式项各占一段，
+    // 不重叠 + 线性插值 → 在容器 tween 曲线节奏下产生"逐个滑出"的视觉。
     val steps = entries.size + 1  // 标题 + entries
     fun itemProgress(index: Int): Float {
         // 退出时所有项保持完整（alpha=1），由容器整体缩放 + 末段淡出统一收场，
@@ -491,7 +506,7 @@ private fun ModeListContent(
         )
         Spacer(Modifier.height(14.dp))
 
-        // 项：index 1..3，错峰出现
+        // 项：index 1..entries.size，错峰出现
         //
         // 不铺底色：这个控件长在近白玻璃上，填充只会显透或显闷；分组交给等距排列 +
         // 贯穿的不透明分隔线（理由见 PracticeModeSheets.kt 顶部）。
@@ -506,12 +521,7 @@ private fun ModeListContent(
                     itemSlideY = itemSlide,
                     label = entry.label,
                     glyph = entry.glyph,
-                    onClick = {
-                        onModeSelected(
-                            if (entry.custom) PickerSelection.Custom
-                            else PickerSelection.Base(entry.mode)
-                        )
-                    }
+                    onClick = { onModeSelected(entry.selection) }
                 )
             }
         }

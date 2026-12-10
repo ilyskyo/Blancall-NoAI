@@ -63,6 +63,8 @@ enum class AppIconKind {
     Stylus,
     /** 标签（文章标签系统：设置入口 / 管理页） */
     Tag,
+    /** 文章组（多篇文章叠放；与素材库的开卷图标区分，避免入口混淆） */
+    ArticleGroup,
     /** 筛选（句子卡片抽句范围按标签筛选） */
     Filter,
     /** 拖拽手柄（标签管理页拖动排序用） */
@@ -125,13 +127,95 @@ fun AppIcon(
         AppIconKind.Stylus -> null
         AppIconKind.Logo -> null
         AppIconKind.Language -> null
+        AppIconKind.ArticleGroup -> null
     }
     if (image != null) {
         Icon(imageVector = image, contentDescription = contentDescription, tint = tint, modifier = modifier)
     } else when (kind) {
         AppIconKind.Stylus -> StylusIcon(modifier = modifier, tint = tint)
         AppIconKind.Language -> LanguageGlyph(modifier = modifier, tint = tint)
+        AppIconKind.ArticleGroup -> ArticleGroupIcon(modifier = modifier, tint = tint)
         else -> BlancallLogoIcon(modifier = modifier, tint = tint)
+    }
+}
+
+/**
+ * 自绘「文章组」图标：两张叠放的文章页。
+ *
+ * 为什么自绘：文章页顶栏的「文章组」入口此前借用 [AppIconKind.Library]（AutoStories 开卷），
+ * 与底部导航「素材库」一模一样，用户容易把两个入口当成同一个功能。
+ * 这里用「前页完整 + 后页从右上露出」的双页结构表达「多篇文章归为一组」，
+ * 前页画三条正文横线，与单纯的「复制/两张白纸」区分开。
+ *
+ * 视框 24×24 单位，按短边等比缩放并居中；描边 1.8 单位（18dp 下约 1.35dp），
+ * 与 Material Outlined 图标同重。后页被前页遮住的部分留 0.4 单位断口，
+ * 让两层纸张有清晰的前后关系。
+ */
+@Composable
+fun ArticleGroupIcon(
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Canvas(modifier = modifier) {
+        val box = minOf(size.width, size.height)
+        val sc = box / 24f
+        val ox = (size.width - box) / 2f
+        val oy = (size.height - box) / 2f
+        fun x(v: Float) = ox + v * sc
+        fun y(v: Float) = oy + v * sc
+        val stroke = Stroke(
+            width = 1.8f * sc,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        // 后页：只画露出的左上一小段、顶边、右边与右下角；被前页压住处断开
+        drawPath(
+            Path().apply {
+                moveTo(x(9f), y(6.0f))
+                lineTo(x(9f), y(5.4f))
+                quadraticTo(x(9f), y(3f), x(11.4f), y(3f))
+                lineTo(x(18.6f), y(3f))
+                quadraticTo(x(21f), y(3f), x(21f), y(5.4f))
+                lineTo(x(21f), y(14.6f))
+                quadraticTo(x(21f), y(17f), x(18.6f), y(17f))
+                lineTo(x(16.3f), y(17f))
+            },
+            color = tint,
+            style = stroke
+        )
+
+        // 前页：完整的一篇文章（圆角矩形）
+        drawPath(
+            Path().apply {
+                moveTo(x(5.4f), y(7f))
+                lineTo(x(12.6f), y(7f))
+                quadraticTo(x(15f), y(7f), x(15f), y(9.4f))
+                lineTo(x(15f), y(18.6f))
+                quadraticTo(x(15f), y(21f), x(12.6f), y(21f))
+                lineTo(x(5.4f), y(21f))
+                quadraticTo(x(3f), y(21f), x(3f), y(18.6f))
+                lineTo(x(3f), y(9.4f))
+                quadraticTo(x(3f), y(7f), x(5.4f), y(7f))
+                close()
+            },
+            color = tint,
+            style = stroke
+        )
+
+        // 前页正文横线：第三条略短，示意段末
+        fun line(yy: Float, x2: Float) {
+            drawLine(
+                color = tint,
+                start = Offset(x(5.7f), y(yy)),
+                end = Offset(x(x2), y(yy)),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round
+            )
+        }
+        line(11.3f, 12.3f)
+        line(14.3f, 12.3f)
+        line(17.3f, 10.2f)
     }
 }
 

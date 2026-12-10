@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.statistics
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,6 +84,7 @@ import com.ilyskyo.blancall.ui.common.MistakeBar
 import com.ilyskyo.blancall.ui.common.MotionFade
 import com.ilyskyo.blancall.ui.common.StatItem
 import com.ilyskyo.blancall.ui.common.heroElement
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.rememberAutoHideNavBarOnScroll
 import com.ilyskyo.blancall.ui.common.rememberHaptic
 import com.ilyskyo.blancall.ui.theme.AppPrefs
@@ -92,9 +96,10 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 private enum class DetailAdviceKind {
-    PAUSED, NOT_STARTED, LEGACY, OVERDUE, LOW_RETENTION, LOW_ACCURACY, SENTENCE_DUE, STEADY
+    PAUSED, NOT_STARTED, LEGACY, OVERDUE, LOW_RETENTION, LOW_ACCURACY, KNOWLEDGE_CARD_DUE, STEADY
 }
 
 private fun adviceKind(task: FlowTask, totalPractices: Int, latestRate: Float): DetailAdviceKind = when {
@@ -107,7 +112,7 @@ private fun adviceKind(task: FlowTask, totalPractices: Int, latestRate: Float): 
     task.phase == StudyFlow.Phase.OVERDUE -> DetailAdviceKind.OVERDUE
     task.retention < 0.7f -> DetailAdviceKind.LOW_RETENTION
     totalPractices > 0 && latestRate >= 0f && latestRate < 0.7f -> DetailAdviceKind.LOW_ACCURACY
-    task.sentenceDue > 0 -> DetailAdviceKind.SENTENCE_DUE
+    task.sentenceDue > 0 -> DetailAdviceKind.KNOWLEDGE_CARD_DUE
     else -> DetailAdviceKind.STEADY
 }
 
@@ -134,6 +139,18 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
     }
     val articles by articleRepo.allArticles.collectAsState(initial = emptyList())
     val allRecords by recordRepo.records.collectAsState()
+    // 文章库 / 记录库异步读盘：就绪前不能把「文章还没到」判成「任务不存在」
+    val articlesReady = rememberDataReady(
+        load = { articleRepo.awaitLoaded() },
+        hasStoredData = { articleRepo.loadedSnapshot().isNotEmpty() },
+        hasObservedData = { articles.isNotEmpty() },
+    )
+    val recordsReady = rememberDataReady(
+        load = { recordRepo.awaitLoaded() },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
+    var fsrsReady by remember { mutableStateOf(false) }
     var states by remember { mutableStateOf(fsrsStore.allStates()) }
     var pauses by remember { mutableStateOf(fsrsStore.pausedArticles()) }
     var sentenceStates by remember { mutableStateOf(fsrsStore.allSentenceStates()) }
@@ -145,7 +162,10 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
         pauses = fsrsStore.pausedArticles()
         sentenceStates = fsrsStore.allSentenceStates()
         enrolled = fsrsStore.enrolledArticles()
+        fsrsReady = true
     }
+    // 三路数据都到位才判定任务是否存在：否则会先闪一屏「任务不存在」
+    val dataReady = articlesReady && recordsReady && fsrsReady
     var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -265,14 +285,17 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.flow_detail_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            if (article == null || task == null) {
+            if (!dataReady) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            } else if (article == null || task == null) {
                 DetailMissing(onBack = { navController.popBackStack() })
             } else {
                 val advice = remember(task, stats.totalPractices, stats.latestRate) {
@@ -283,10 +306,10 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
                         .fillMaxWidth()
                         .weight(1f)
                         .nestedScroll(navBarConn)
-                        .padding(horizontal = 20.dp)
-                        .navigationBarsPadding(),
+                        .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp)
+                    // 列表视口直达屏幕底边：不再让位系统导航条，底部只留呼吸留白
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
                 ) {
                     item(key = "detail_hero") {
                         DetailHeroCard(task = task, startedAt = startedAt, now = nowTick)
@@ -297,13 +320,17 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
                                 task = task,
                                 kind = advice,
                                 note = actionNote,
-                                onStart = { navController.navigate("practice/${task.articleId}?mode=SENTENCE") },
+                                onStart = { navController.navigate(AppRoutes.practice(task.articleId, mode = "SENTENCE")) },
                                 onWeakness = {
                                     navController.navigate(
-                                        "practice/${task.articleId}?mode=SENTENCE&sectionMode=WEAKNESS"
+                                        AppRoutes.practice(
+                                            task.articleId,
+                                            mode = "SENTENCE",
+                                            sectionMode = "WEAKNESS",
+                                        )
                                     )
                                 },
-                                onSentenceCards = { navController.navigate("sentence_cards?articleId=${task.articleId}") },
+                                onKnowledgeCards = { navController.navigate(AppRoutes.knowledgeCards(articleId = task.articleId)) },
                                 onResume = { togglePause() },
                                 onAdjust = { sheetOpen = true },
                             )
@@ -339,7 +366,7 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
                             DetailScheduleCard(
                                 task = task,
                                 intervalDays = intervalDays,
-                                onStart = { navController.navigate("practice/${task.articleId}?mode=SENTENCE") },
+                                onStart = { navController.navigate(AppRoutes.practice(task.articleId, mode = "SENTENCE")) },
                                 onAdjust = { sheetOpen = true },
                                 onTogglePause = { togglePause() },
                             )
@@ -350,7 +377,7 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
                             DetailSection(index = 6) {
                                 DetailRecordsCard(
                                     records = records,
-                                    onViewAll = { navController.navigate("statistics/${task.articleId}") },
+                                    onViewAll = { navController.navigate(AppRoutes.statistics(task.articleId)) },
                                 )
                             }
                         }
@@ -521,7 +548,7 @@ private fun DetailAdviceCard(
     note: String?,
     onStart: () -> Unit,
     onWeakness: () -> Unit,
-    onSentenceCards: () -> Unit,
+    onKnowledgeCards: () -> Unit,
     onResume: () -> Unit,
     onAdjust: () -> Unit,
 ) {
@@ -531,7 +558,7 @@ private fun DetailAdviceCard(
         DetailAdviceKind.LEGACY -> Macaron.info()
         DetailAdviceKind.OVERDUE -> Macaron.review()
         DetailAdviceKind.LOW_RETENTION, DetailAdviceKind.LOW_ACCURACY -> Macaron.warn()
-        DetailAdviceKind.SENTENCE_DUE -> Macaron.info()
+        DetailAdviceKind.KNOWLEDGE_CARD_DUE -> Macaron.info()
         DetailAdviceKind.STEADY -> Macaron.continueP()
     }
     GlassCard(containerColor = hue.fill, backdrop = false) {
@@ -571,7 +598,7 @@ private fun DetailAdviceCard(
                 DetailAdviceKind.OVERDUE -> stringResource(R.string.flow_start_review)
                 DetailAdviceKind.LOW_RETENTION, DetailAdviceKind.LOW_ACCURACY ->
                     stringResource(R.string.flow_detail_weakness_action)
-                DetailAdviceKind.SENTENCE_DUE -> stringResource(R.string.flow_detail_sentence_action)
+                DetailAdviceKind.KNOWLEDGE_CARD_DUE -> stringResource(R.string.flow_detail_knowledge_card_action)
                 // 「节奏正稳」的正文说保持间隔，按钮就不该引导提前重练，给「调整时间」更一致
                 DetailAdviceKind.STEADY -> stringResource(R.string.flow_adjust_schedule)
             }
@@ -581,7 +608,7 @@ private fun DetailAdviceCard(
                 DetailAdviceKind.LEGACY -> onStart
                 DetailAdviceKind.OVERDUE -> onStart
                 DetailAdviceKind.LOW_RETENTION, DetailAdviceKind.LOW_ACCURACY -> onWeakness
-                DetailAdviceKind.SENTENCE_DUE -> onSentenceCards
+                DetailAdviceKind.KNOWLEDGE_CARD_DUE -> onKnowledgeCards
                 DetailAdviceKind.STEADY -> onAdjust
             }
             GlassButton(onClick = action) {
@@ -622,7 +649,7 @@ private fun detailAdviceTitle(kind: DetailAdviceKind): String = stringResource(
         DetailAdviceKind.OVERDUE -> R.string.flow_advice_overdue_title
         DetailAdviceKind.LOW_RETENTION -> R.string.flow_advice_low_retention_title
         DetailAdviceKind.LOW_ACCURACY -> R.string.flow_advice_low_accuracy_title
-        DetailAdviceKind.SENTENCE_DUE -> R.string.flow_advice_sentence_title
+        DetailAdviceKind.KNOWLEDGE_CARD_DUE -> R.string.flow_advice_knowledge_card_title
         DetailAdviceKind.STEADY -> R.string.flow_advice_steady_title
     }
 )
@@ -635,7 +662,7 @@ private fun detailAdviceBody(kind: DetailAdviceKind, sentenceDue: Int): String =
     DetailAdviceKind.OVERDUE -> stringResource(R.string.flow_advice_overdue_body)
     DetailAdviceKind.LOW_RETENTION -> stringResource(R.string.flow_advice_low_retention_body)
     DetailAdviceKind.LOW_ACCURACY -> stringResource(R.string.flow_advice_low_accuracy_body)
-    DetailAdviceKind.SENTENCE_DUE -> pluralStringResource(R.plurals.flow_advice_sentence_body, sentenceDue, sentenceDue)
+    DetailAdviceKind.KNOWLEDGE_CARD_DUE -> pluralStringResource(R.plurals.flow_advice_knowledge_card_body, sentenceDue, sentenceDue)
     DetailAdviceKind.STEADY -> stringResource(R.string.flow_advice_steady_body)
 }
 
@@ -987,6 +1014,7 @@ private fun recordModeLabel(mode: String): String = stringResource(
     when (mode) {
         "SENTENCE" -> R.string.cloze_mode_sentence
         "REVERSE" -> R.string.cloze_mode_reverse
+        "QA" -> R.string.qa_dictation
         else -> R.string.cloze_mode_word
     }
 )

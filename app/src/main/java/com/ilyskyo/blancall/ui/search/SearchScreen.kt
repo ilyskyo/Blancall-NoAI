@@ -1,7 +1,9 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.search
+
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
@@ -153,10 +155,9 @@ fun SearchScreen(navController: NavController) {
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            // 进页即自动聚焦弹键盘：没有这两条，结果列表底部会被键盘永久盖住，
-            // 滚到尽头也看不到最后 2–4 条（与 ImportScreen 同一套 inset）。
+            // 进页即自动聚焦弹键盘：imePadding 保证结果列表底部不被键盘盖住；
+            // 导航条不单独让位——键盘收起时结果列表直接铺到屏幕底边。
             .imePadding()
-            .navigationBarsPadding()
             .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -216,8 +217,8 @@ fun SearchScreen(navController: NavController) {
                                 SearchResultCard(
                                     row = row,
                                     tags = chipTagsByArticle[article.id].orEmpty(),
-                                    onClick = { navController.navigate("reader/${article.id}") },
-                                    onTagClick = { tagId -> navController.navigate("tag/$tagId") },
+                                    onClick = { navController.navigate(AppRoutes.reader(article.id)) },
+                                    onTagClick = { tagId -> navController.navigate(AppRoutes.tag(tagId)) },
                                     onPractice = {
                                         // 搜索框还聚焦时弹模式选择，键盘会盖住下半张选项卡
                                         focusManager.clearFocus()
@@ -264,10 +265,14 @@ fun SearchScreen(navController: NavController) {
                             Box(modifier = animateListItem()) {
                                 SentenceHitCard(
                                     hit = hit,
-                                    onOpen = { navController.navigate("reader/${hit.article.id}") },
+                                    onOpen = { navController.navigate(AppRoutes.reader(hit.article.id)) },
                                     onPractice = {
                                         navController.navigate(
-                                            "practice/${hit.article.id}?mode=SENTENCE&focusSentence=${hit.sentenceIndex}"
+                                            AppRoutes.practice(
+                                                hit.article.id,
+                                                mode = "SENTENCE",
+                                                focusSentence = hit.sentenceIndex,
+                                            )
                                         )
                                     },
                                 )
@@ -310,10 +315,13 @@ fun SearchScreen(navController: NavController) {
             if (pendingPracticeArticleId > 0L) {
                 when (selection) {
                     is PickerSelection.Base -> navController.navigate(
-                        "practice/$pendingPracticeArticleId?mode=${selection.mode.name}"
+                        AppRoutes.practice(pendingPracticeArticleId, mode = selection.mode.name)
                     )
                     PickerSelection.Custom -> navController.navigate(
-                        "custom_cloze_list/$pendingPracticeArticleId?pick=true"
+                        AppRoutes.customClozeList(pendingPracticeArticleId, pick = true)
+                    )
+                    PickerSelection.QaDictation -> navController.navigate(
+                        AppRoutes.qaDictation(pendingPracticeArticleId)
                     )
                 }
             }
@@ -664,7 +672,7 @@ private fun SentenceHitCard(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 text = stringResource(
-                    com.ilyskyo.blancall.R.string.sentence_source_title,
+                    com.ilyskyo.blancall.R.string.knowledge_card_source_title,
                     hit.article.title.ifBlank { stringResource(com.ilyskyo.blancall.R.string.untitled_article) }
                 ),
                 style = MaterialTheme.typography.labelSmall,

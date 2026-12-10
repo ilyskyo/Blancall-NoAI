@@ -3,6 +3,8 @@
 
 package com.ilyskyo.blancall.ui.statistics
 
+import com.ilyskyo.blancall.ui.navigation.AppRoutes
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,11 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,12 +60,14 @@ import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.animateListItem
 import com.ilyskyo.blancall.ui.common.pressClick
+import com.ilyskyo.blancall.ui.common.rememberDataReady
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 /**
  * 全局练习记录：跨文章看「哪天练了什么」。
@@ -87,17 +93,21 @@ fun PracticeHistoryScreen(
         ArticleRepository.getInstance(context.filesDir.resolve("articles.json").absolutePath)
     }
     val allRecords by recordRepo.records.collectAsState()
+    // 记录库异步读盘：首帧空表只是初值，不能显示「暂无练习记录」
+    val recordsReady = rememberDataReady(
+        load = {
+            withContext(Dispatchers.IO) {
+                recordRepo.awaitLoaded()
+                articleRepo.awaitLoaded()
+            }
+        },
+        hasStoredData = { recordRepo.records.value.isNotEmpty() },
+        hasObservedData = { allRecords.isNotEmpty() },
+    )
     val articles by articleRepo.allArticles.collectAsState(initial = emptyList())
     var dayEpoch by rememberSaveable { mutableLongStateOf(initialDayEpoch) }
     var errorType by rememberSaveable { mutableStateOf(initialErrorType.takeIf { it.isNotBlank() }) }
     var crossDetail by remember { mutableStateOf<PracticeRecord?>(null) }
-
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            recordRepo.awaitLoaded()
-            articleRepo.awaitLoaded()
-        }
-    }
 
     val articleById = remember(articles) { articles.associateBy { it.id } }
     val filtered = remember(allRecords, dayEpoch, errorType) {
@@ -124,8 +134,7 @@ fun PracticeHistoryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         AmbientBackground()
@@ -141,17 +150,17 @@ fun PracticeHistoryScreen(
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TopBarTitle(
                     stringResource(R.string.practice_history),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    "${filtered.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (recordsReady) {
+                    Text(
+                        "${filtered.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
 
@@ -191,7 +200,11 @@ fun PracticeHistoryScreen(
                 Spacer(Modifier.height(6.dp))
             }
 
-            if (filtered.isEmpty()) {
+            if (!recordsReady) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                }
+            } else if (filtered.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -224,7 +237,7 @@ fun PracticeHistoryScreen(
                                 dateFormat = dateFormat,
                                 onClick = {
                                     if (record.articleId > 0L) {
-                                        navController.navigate("statistics/${record.articleId}")
+                                        navController.navigate(AppRoutes.statistics(record.articleId))
                                     } else {
                                         crossDetail = record
                                     }
@@ -263,7 +276,7 @@ fun PracticeHistoryScreen(
                                     .fillMaxWidth()
                                     .pressClick {
                                         crossDetail = null
-                                        navController.navigate("reader/${article.id}")
+                                        navController.navigate(AppRoutes.reader(article.id))
                                     }
                                     .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -365,6 +378,7 @@ private fun modeLabel(mode: String): String = stringResource(
         com.ilyskyo.blancall.data.model.PracticeMode.SENTENCE -> R.string.cloze_mode_sentence
         com.ilyskyo.blancall.data.model.PracticeMode.WORD -> R.string.cloze_mode_word
         com.ilyskyo.blancall.data.model.PracticeMode.REVERSE -> R.string.cloze_mode_reverse
+        com.ilyskyo.blancall.data.model.PracticeMode.QA -> R.string.qa_dictation
         null -> R.string.cloze_mode_sentence
     }
 )

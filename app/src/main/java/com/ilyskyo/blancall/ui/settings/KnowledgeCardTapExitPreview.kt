@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.ui.settings
@@ -55,7 +55,7 @@ import kotlinx.coroutines.delay
  * 没必要再演一遍「瞬间换卡」（那会读成一次闪烁，而不是一次设置生效）。
  */
 @Composable
-fun SentenceTapExitPreview(
+fun KnowledgeCardTapExitPreview(
     enabled: Boolean,
     speed: Float,
     modifier: Modifier = Modifier,
@@ -135,7 +135,7 @@ private fun PreviewCard(
                 )
                 Spacer(Modifier.size(7.dp))
                 Text(
-                    stringResource(R.string.sentence_cards),
+                    stringResource(R.string.knowledge_cards),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -30,6 +30,7 @@ import com.ilyskyo.blancall.ui.common.Motion
 import com.ilyskyo.blancall.ui.common.MotionFade
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
+import com.ilyskyo.blancall.ui.common.TopBarTitle
 
 @Composable
 fun HelpScreen(
@@ -41,7 +42,6 @@ fun HelpScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -49,14 +49,13 @@ fun HelpScreen(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
+                // 帮助内容视口直达屏幕底边，不预留系统导航条/底部留白
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp)
         ) {
             if (welcomeMode) {
                 // 欢迎引导：无返回按钮（引导页底部有「开始使用」按钮）
-                Text(
-                    stringResource(com.ilyskyo.blancall.R.string.help_std_welcome_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                TopBarTitle(
+                    stringResource(com.ilyskyo.blancall.R.string.help_std_welcome_title)
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -72,10 +71,9 @@ fun HelpScreen(
                 ) {
                     BackButton(onClick = { navController.popBackStack() })
                     Spacer(Modifier.width(12.dp))
-                    Text(
+                    TopBarTitle(
                         stringResource(com.ilyskyo.blancall.R.string.help_001),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
