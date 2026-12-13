@@ -10,11 +10,14 @@ import androidx.lifecycle.viewModelScope
 import com.ilyskyo.blancall.R
 import com.ilyskyo.blancall.algorithm.CardPreset
 import com.ilyskyo.blancall.algorithm.ChapterPlan
+import com.ilyskyo.blancall.algorithm.DocumentBlank
 import com.ilyskyo.blancall.algorithm.DocumentFileInput
 import com.ilyskyo.blancall.algorithm.DocumentFileRole
+import com.ilyskyo.blancall.algorithm.DocumentImportOptions
 import com.ilyskyo.blancall.algorithm.DocumentImportPlanner
 import com.ilyskyo.blancall.algorithm.DocumentParseReport
 import com.ilyskyo.blancall.algorithm.DocumentRoleDetector
+import com.ilyskyo.blancall.algorithm.ImportWarning
 import com.ilyskyo.blancall.algorithm.PracticePackagePlanner
 import com.ilyskyo.blancall.algorithm.SentenceSelector
 import com.ilyskyo.blancall.algorithm.SentenceSpanIndex
@@ -32,6 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
@@ -73,6 +78,11 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
         val progressText: String = "",
         val error: String? = null,
         val groupId: Long = 0L,
+        val options: DocumentImportOptions = DocumentImportOptions(),
+        /** 几何模式要求逐章核对；核对过的章节下标 */
+        val reviewedChapters: Set<Int> = emptySet(),
+        /** 本次报告是否来自「挖空版+答案版」几何识别 */
+        val requireReview: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -183,6 +193,129 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
         _state.value = _state.value.copy(selectedChapters = report.chapters.indices.toSet())
     }
 
+    fun updateOptions(transform: (DocumentImportOptions) -> DocumentImportOptions) {
+        _state.value = _state.value.copy(options = transform(_state.value.options))
+    }
+
+    /** 修改某个空的答案；区间不变，只改展示/生成的答案文本。 */
+    fun updateBlankAnswer(chapterIndex: Int, blankIndex: Int, answer: String) {
+        mutateChapter(chapterIndex) { chapter, blanks ->
+            val target = blanks.getOrNull(blankIndex) ?: return@mutateChapter blanks
+            blanks[blankIndex] = target.copy(answer = answer)
+            blanks
+        }
+    }
+
+    /** 删除一个误识别的空。 */
+    fun deleteBlank(chapterIndex: Int, blankIndex: Int) {
+        mutateChapter(chapterIndex) { _, blanks ->
+            if (blankIndex !in blanks.indices) return@mutateChapter blanks
+            blanks.toMutableList().also { it.removeAt(blankIndex) }
+        }
+    }
+
+    /**
+     * 合并当前空与下一个空（仅当两者之间没有正文或只有空白）。
+     * 合并后的答案取原文切片，绝不拼接两条答案造字。
+     */
+    fun mergeBlankWithNext(chapterIndex: Int, blankIndex: Int) {
+        mutateChapter(chapterIndex) { chapter, blanks ->
+            val current = blanks.getOrNull(blankIndex) ?: return@mutateChapter blanks
+            val next = blanks.getOrNull(blankIndex + 1) ?: return@mutateChapter blanks
+            if (next.start < current.end) return@mutateChapter blanks
+            val gap = chapter.content.substring(current.end, next.start)
+            if (gap.isNotBlank()) return@mutateChapter blanks
+            val merged = current.copy(
+                end = next.end,
+                answer = chapter.content.substring(current.start, next.end).trim(),
+                confidence = minOf(current.confidence, next.confidence),
+            )
+            blanks.toMutableList().also {
+                it[blankIndex] = merged
+                it.removeAt(blankIndex + 1)
+            }
+        }
+    }
+
+    fun setChapterReviewed(chapterIndex: Int, reviewed: Boolean) {
+        val state = _state.value
+        val next = state.reviewedChapters.toMutableSet()
+        if (reviewed) next += chapterIndex else next -= chapterIndex
+        _state.value = state.copy(reviewedChapters = next)
+    }
+
+    private fun mutateChapter(
+        chapterIndex: Int,
+        block: (ChapterPlan, MutableList<DocumentBlank>) -> MutableList<DocumentBlank>,
+    ) {
+        val state = _state.value
+        val report = state.report ?: return
+        val chapter = report.chapters.getOrNull(chapterIndex) ?: return
+        val updated = block(chapter, chapter.blanks.toMutableList())
+        val chapters = report.chapters.toMutableList()
+        chapters[chapterIndex] = chapter.copy(
+            blanks = updated,
+            qaDrafts = emptyList(),
+            sentenceDrafts = emptyList(),
+        )
+        _state.value = state.copy(
+            report = report.copy(
+                chapters = chapters,
+                totalBlanks = chapters.sumOf { it.blanks.size },
+            ),
+            reviewedChapters = state.reviewedChapters - chapterIndex,
+        )
+    }
+
+    /** 预览页「导出报告」：结构化 JSON，便于排查匹配率与未匹配答案。 */
+    fun buildReportJson(): String? {
+        val report = _state.value.report ?: return null
+        return runCatching {
+            JSONObject()
+                .put("version", 1)
+                .put("sourceName", report.sourceName)
+                .put("groupName", report.groupName)
+                .put("pageCount", report.pageCount)
+                .put("expectedAnswers", report.expectedAnswers)
+                .put("matchedAnswers", report.matchedAnswers)
+                .put("totalBlanks", report.totalBlanks)
+                .put("matchRate", report.matchRate)
+                .put("warnings", JSONArray().apply {
+                    report.warnings.forEach { put(it.javaClass.simpleName) }
+                })
+                .put("pageMatches", JSONArray().apply {
+                    report.pageMatches.forEach { m ->
+                        put(
+                            JSONObject()
+                                .put("page", m.pageIndex + 1)
+                                .put("expected", m.expected)
+                                .put("matched", m.matched)
+                        )
+                    }
+                })
+                .put("unmatchedAnswers", JSONArray().apply {
+                    report.unmatchedAnswers.forEach { u ->
+                        put(JSONObject().put("page", u.pageIndex + 1).put("answer", u.answer))
+                    }
+                })
+                .put("chapters", JSONArray().apply {
+                    report.chapters.forEach { ch ->
+                        put(
+                            JSONObject()
+                                .put("title", ch.title)
+                                .put("startPage", ch.startPage + 1)
+                                .put("endPage", ch.endPage + 1)
+                                .put("chars", ch.charCount)
+                                .put("blanks", ch.blanks.size)
+                                .put("expectedAnswers", ch.expectedAnswers)
+                                .put("matchedAnswers", ch.matchedAnswers)
+                        )
+                    }
+                })
+                .toString(2)
+        }.getOrNull()
+    }
+
     fun parse() {
         val slots = _state.value.slots
         val full = slots.firstOrNull { it.role == DocumentFileRole.FULL }
@@ -227,6 +360,8 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
                     selectedChapters = report.chapters.indices.toSet(),
                     progress = 1f,
                     progressText = "",
+                    reviewedChapters = emptySet(),
+                    requireReview = report.warnings.any { it is ImportWarning.GeometryMode },
                 )
             }.onFailure { t ->
                 if (t is CancellationException) throw t
@@ -251,9 +386,16 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
             _state.value = state.copy(error = app.getString(R.string.document_import_error_no_chapter))
             return
         }
+        if (state.requireReview &&
+            state.selectedChapters.any { it !in state.reviewedChapters }
+        ) {
+            _state.value = state.copy(error = app.getString(R.string.document_import_error_review))
+            return
+        }
         // 预设在进入写入前快照：写入期间用户仍可能点预设 chip，
         // 边写边变会让同一组文章用两套预设生成卡片。
         val preset = state.preset
+        val options = state.options
         viewModelScope.launch {
             _state.value = _state.value.copy(
                 phase = Phase.WRITING,
@@ -263,7 +405,7 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
             )
             val result = withContext(Dispatchers.IO) {
                 try {
-                    Result.success(writePackage(report, chapters, preset))
+                    Result.success(writePackage(report, chapters, preset, options))
                 } catch (e: CancellationException) {
                     // 页面被关闭：writePackage 已在 NonCancellable 里回滚，这里继续向上传播
                     throw e
@@ -291,17 +433,31 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
 
     private suspend fun writePackage(
         report: DocumentParseReport,
-        chapters: List<ChapterPlan>,
+        selectedChapters: List<ChapterPlan>,
         preset: CardPreset,
+        options: DocumentImportOptions,
     ): Long {
+        val chapters = if (options.splitChapters) {
+            selectedChapters
+        } else {
+            listOf(mergeChapters(selectedChapters, report.groupName))
+        }
         val groupName = uniqueGroupName(report.groupName)
-        val group = groupStore.create(
-            name = groupName,
-            color = 0xA8C7B8,
-            sourceName = report.sourceName,
-            sourcePages = report.pageCount,
-            parserVersion = 1,
-        ) ?: throw IllegalStateException(app.getString(R.string.document_import_error_group))
+        val group = if (options.createGroup) {
+            groupStore.create(
+                name = groupName,
+                color = 0xA8C7B8,
+                sourceName = report.sourceName,
+                sourcePages = report.pageCount,
+                parserVersion = 1,
+                expectedAnswers = report.expectedAnswers,
+                matchedAnswers = report.matchedAnswers,
+                blankCount = report.totalBlanks,
+                answerPages = report.pageMatches.associate { (it.pageIndex + 1) to it.expected },
+            ) ?: throw IllegalStateException(app.getString(R.string.document_import_error_group))
+        } else {
+            null
+        }
 
         // 任何一步失败（包括页面被关闭导致的取消）都要把已建的文章与组回滚，
         // 否则用户重试时会得到一份重复的文章组，且难以分辨哪次是半成品。
@@ -319,7 +475,7 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
             if (createdIds.size != chapters.size) {
                 throw IllegalStateException(app.getString(R.string.document_import_error_incomplete))
             }
-            groupStore.setArticleGroups(createdIds, group.id)
+            if (group != null) groupStore.setArticleGroups(createdIds, group.id)
 
             chapters.forEachIndexed { index, chapter ->
                 val articleId = createdIds[index]
@@ -328,30 +484,37 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
                     qaDrafts = planned.qaDrafts.ifEmpty { chapter.qaDrafts },
                     sentenceDrafts = planned.sentenceDrafts.ifEmpty { chapter.sentenceDrafts },
                 )
-                val spans = SentenceSpanIndex.build(chapter.content)
-                val specs = chapter.blanks.mapNotNull { blank ->
-                    SentenceSpanIndex.toSentenceBlank(
-                        chapter.content, spans, blank.start, blank.end, blank.answer
-                    )
-                }.map {
-                    CustomClozeStore.BlankSpec(it.sentenceIndex, it.startInSentence, it.endInSentence)
-                }.distinct()
-                if (specs.isNotEmpty()) {
-                    clozeStore.saveConfig(
-                        articleId,
-                        CustomClozeStore.CustomConfig(
-                            id = 0L,
-                            name = app.getString(R.string.document_import_cloze_name),
-                            createdAt = 0L,
-                            blanks = specs,
-                            mode = "WORD",
-                            levels = emptyList(),
-                            contentHash = md5(chapter.content),
-                        ),
-                    )
+                if (options.writeCloze) {
+                    val spans = SentenceSpanIndex.build(chapter.content)
+                    val specs = chapter.blanks.mapNotNull { blank ->
+                        SentenceSpanIndex.toSentenceBlank(
+                            chapter.content, spans, blank.start, blank.end, blank.answer
+                        )
+                    }.map {
+                        CustomClozeStore.BlankSpec(it.sentenceIndex, it.startInSentence, it.endInSentence)
+                    }.distinct()
+                    if (specs.isNotEmpty()) {
+                        clozeStore.saveConfig(
+                            articleId,
+                            CustomClozeStore.CustomConfig(
+                                id = 0L,
+                                name = app.getString(R.string.document_import_cloze_name),
+                                createdAt = 0L,
+                                blanks = specs,
+                                mode = "WORD",
+                                levels = emptyList(),
+                                contentHash = md5(chapter.content),
+                            ),
+                        )
+                    }
                 }
 
-                val entries = buildConfigEntries(articleId, chapterForCards)
+                val entries = buildConfigEntries(
+                    articleId,
+                    chapterForCards,
+                    includeSentence = options.writeSentenceCards,
+                    includeQa = options.writeQaCards,
+                )
                 if (entries.isNotEmpty()) {
                     val saved = configStore.saveConfig(
                         articleId,
@@ -375,7 +538,7 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
                     ),
                 )
             }
-            return group.id
+            return group?.id ?: 0L
         } catch (t: Throwable) {
             withContext(NonCancellable) {
                 runCatching {
@@ -388,38 +551,65 @@ class DocumentImportViewModel(application: Application) : AndroidViewModel(appli
                         articleRepository.deleteAll(createdIds.toSet())
                     }
                 }
-                runCatching { groupStore.delete(group.id) }
+                if (group != null) runCatching { groupStore.delete(group.id) }
             }
             throw t
         }
     }
 
+    /** 不拆章：把选中的章节拼成一篇，空位偏移同步平移。 */
+    private fun mergeChapters(chapters: List<ChapterPlan>, groupName: String): ChapterPlan {
+        val content = StringBuilder()
+        val blanks = mutableListOf<DocumentBlank>()
+        chapters.forEach { chapter ->
+            if (content.isNotEmpty()) content.append('\n')
+            val offset = content.length
+            chapter.blanks.forEach { blank ->
+                blanks += blank.copy(start = blank.start + offset, end = blank.end + offset)
+            }
+            content.append(chapter.content)
+        }
+        return ChapterPlan(
+            title = groupName,
+            startPage = chapters.firstOrNull()?.startPage ?: 0,
+            endPage = chapters.lastOrNull()?.endPage ?: 0,
+            content = content.toString(),
+            blanks = blanks.sortedBy { it.start },
+        )
+    }
+
     private fun buildConfigEntries(
         articleId: Long,
         chapter: ChapterPlan,
+        includeSentence: Boolean,
+        includeQa: Boolean,
     ): List<KnowledgeCardConfigStore.Entry> {
         val used = HashSet<String>()
         val out = mutableListOf<KnowledgeCardConfigStore.Entry>()
-        chapter.sentenceDrafts.forEach { draft ->
-            val key = SentenceSelector.sentenceKey(articleId, draft.sentence)
-            if (used.add(key)) {
-                out += KnowledgeCardConfigStore.Entry(
-                    type = KnowledgeCardConfigStore.EntryType.BUILTIN,
-                    key = key,
-                    question = draft.question,
-                    answer = draft.sentence,
-                )
+        if (includeSentence) {
+            chapter.sentenceDrafts.forEach { draft ->
+                val key = SentenceSelector.sentenceKey(articleId, draft.sentence)
+                if (used.add(key)) {
+                    out += KnowledgeCardConfigStore.Entry(
+                        type = KnowledgeCardConfigStore.EntryType.BUILTIN,
+                        key = key,
+                        question = draft.question,
+                        answer = draft.sentence,
+                    )
+                }
             }
         }
-        chapter.qaDrafts.forEach { draft ->
-            val key = KnowledgeCardConfigStore.newCustomKey(articleId, used)
-            used += key
-            out += KnowledgeCardConfigStore.Entry(
-                type = KnowledgeCardConfigStore.EntryType.CUSTOM,
-                key = key,
-                question = draft.question,
-                answer = draft.answer,
-            )
+        if (includeQa) {
+            chapter.qaDrafts.forEach { draft ->
+                val key = KnowledgeCardConfigStore.newCustomKey(articleId, used)
+                used += key
+                out += KnowledgeCardConfigStore.Entry(
+                    type = KnowledgeCardConfigStore.EntryType.CUSTOM,
+                    key = key,
+                    question = draft.question,
+                    answer = draft.answer,
+                )
+            }
         }
         return out
     }

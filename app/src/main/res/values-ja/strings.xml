@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">Blancall</string>
     <string name="nav_home">ホーム</string>
     <string name="nav_articles">マイ記事</string>
@@ -1848,6 +1848,7 @@
     <string name="tag_detail_articles">記事</string>
     <string name="knowledge_card_scope_this_article">この記事のみ</string>
     <string name="knowledge_card_scope_this_tag">「%1$s」のみ</string>
+    <string name="knowledge_card_scope_this_group">グループ「%1$s」のみ</string>
     <string name="knowledge_card_scope_empty">この範囲に復習できる文がありません</string>
     <string name="practice_history_sources">参照記事</string>
     <string name="practice_history_no_sources">古い記録には参照記事がありません</string>
@@ -1931,6 +1932,11 @@
     <string name="qa_dictation">問答書き取り</string>
     <string name="qa_pick_title">書き取るカードを選択</string>
     <string name="qa_pick_article">この記事のカード</string>
+    <string name="qa_pick_general">共通問答カード</string>
+    <string name="qa_general_manage">管理</string>
+    <string name="qa_general_hint">共通カードは記事に属しません。どの記事の問答書き取りでも手動で選択できます。</string>
+    <string name="qa_general_config_name">共通問答カード</string>
+    <string name="qa_completed_cards">完了したカード：%1$d 枚</string>
     <string name="qa_pick_empty">この記事にはまだ問答カードがありません</string>
     <string name="qa_progress">%1$d / %2$d 枚目</string>
     <string name="qa_exit_title">問答書き取りを終了</string>
@@ -2029,6 +2035,26 @@
     <string name="document_warning_not_subsequence">%1$d ページで穴埋め版が完全版の部分列ではありません。スキップしました</string>
     <string name="document_warning_low_match">解答一致率 %1$d%%。プレビューで確認してください</string>
     <string name="document_warning_geometry">レイアウトから %1$d 個の空欄を検出し、%2$d/%3$d 件の答えを対応付けました。章ごとに空欄を確認してください。</string>
+    <string name="document_warning_answer_located">完全版 + 解答版：ページ順に %1$d/%2$d 件の答えを特定しました</string>
+    <string name="document_warning_no_chapter">章見出しが見つからないため、文字数で分割しました</string>
+    <string name="document_import_options">生成内容</string>
+    <string name="document_import_opt_group">文書グループを作成</string>
+    <string name="document_import_opt_split">章ごとに分割</string>
+    <string name="document_import_opt_cloze">穴埋め設定を生成</string>
+    <string name="document_import_opt_qa">問答カードを生成</string>
+    <string name="document_import_opt_sentence">文カードを生成</string>
+    <string name="document_import_review_hint">「穴埋め版 + 解答版」はレイアウト認識の結果です。章ごとに空欄を確認してから書き込んでください。</string>
+    <string name="document_import_blank_review">この章の空欄を確認済み</string>
+    <string name="document_import_blank_reviewed">確認済み</string>
+    <string name="document_import_blank_unreviewed">未確認</string>
+    <string name="document_import_low_confidence">低信頼</string>
+    <string name="document_import_merge_next">次の空欄を結合</string>
+    <string name="document_import_error_review">先にレイアウト認識の空欄を章ごとに確認してください</string>
+    <string name="document_import_export_report">レポートを書き出す</string>
+    <string name="document_import_low_pages">一致率の低いページ（70%% 未満）</string>
+    <string name="document_import_page_match">%1$d ページ：%2$d / %3$d</string>
+    <string name="document_import_unmatched">未一致の答え（先頭 10 件）</string>
+    <string name="document_import_page_answer">%1$d ページ · %2$s</string>
     <string name="document_groups_title">文書グループ</string>
     <string name="document_groups_empty">まだグループがありません。「文書グループ読み込み」でPDFを選ぶと自動作成されます。</string>
     <string name="document_group_article_count">記事: %1$d</string>
@@ -2038,6 +2064,14 @@
     <string name="document_group_filter_ungrouped">未分類</string>
     <string name="document_group_move_title">文書グループへ移動</string>
     <string name="document_group_move_none">グループから外す</string>
+    <string name="document_group_create">グループを作成</string>
+    <string name="document_group_name_hint">グループ名</string>
+    <string name="document_group_progress">開始済み %1$d/%2$d</string>
+    <string name="document_group_due">復習予定 %1$d</string>
+    <string name="document_group_avg_accuracy">平均正答率 %1$d%%</string>
+    <string name="document_group_last_study">最終学習 %1$s</string>
+    <string name="document_group_no_study">未開始</string>
+    <string name="document_group_remove_confirm">「%1$s」は未分類に戻ります。</string>
     <string name="document_group_delete">グループを削除</string>
     <string name="document_group_delete_confirm">「%1$s」を削除しますか？記事は残り、グループ分けだけが解除されます。</string>
     <string name="document_group_rename_failed">名前が重複しているか無効です</string>

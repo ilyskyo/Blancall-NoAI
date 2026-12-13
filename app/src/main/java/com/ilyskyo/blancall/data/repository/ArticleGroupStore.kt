@@ -119,6 +119,10 @@ class ArticleGroupStore private constructor(private val file: File) {
                 sourceName = o.optString("sourceName", ""),
                 sourcePages = o.optInt("sourcePages", 0),
                 parserVersion = o.optInt("parserVersion", 0),
+                expectedAnswers = o.optInt("expectedAnswers", 0),
+                matchedAnswers = o.optInt("matchedAnswers", 0),
+                blankCount = o.optInt("blankCount", 0),
+                answerPages = parseAnswerPages(o.optJSONObject("answerPages")),
             )
         }
         val validIds = groups.mapTo(HashSet()) { it.id }
@@ -133,6 +137,18 @@ class ArticleGroupStore private constructor(private val file: File) {
             }
         }
         return ArticleGroupData(groups = groups, links = links)
+    }
+
+    private fun parseAnswerPages(obj: JSONObject?): Map<Int, Int> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<Int, Int>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val page = key.toIntOrNull() ?: continue
+            if (page > 0) out[page] = obj.optInt(key, 0).coerceAtLeast(0)
+        }
+        return out
     }
 
     private fun readDataLocked(): ArticleGroupData {
@@ -160,6 +176,14 @@ class ArticleGroupStore private constructor(private val file: File) {
                             .put("sourceName", g.sourceName)
                             .put("sourcePages", g.sourcePages)
                             .put("parserVersion", g.parserVersion)
+                            .put("expectedAnswers", g.expectedAnswers)
+                            .put("matchedAnswers", g.matchedAnswers)
+                            .put("blankCount", g.blankCount)
+                            .put("answerPages", JSONObject().apply {
+                                g.answerPages.keys.sorted().forEach { page ->
+                                    put(page.toString(), g.answerPages[page] ?: 0)
+                                }
+                            })
                     )
                 }
             })
@@ -193,6 +217,10 @@ class ArticleGroupStore private constructor(private val file: File) {
         sourceName: String = "",
         sourcePages: Int = 0,
         parserVersion: Int = 0,
+        expectedAnswers: Int = 0,
+        matchedAnswers: Int = 0,
+        blankCount: Int = 0,
+        answerPages: Map<Int, Int> = emptyMap(),
     ): ArticleGroup? = mutate { d, nextId ->
         val trimmed = name.trim()
         val invalid = trimmed.isEmpty() ||
@@ -210,6 +238,10 @@ class ArticleGroupStore private constructor(private val file: File) {
                 sourceName = sourceName.trim(),
                 sourcePages = sourcePages.coerceAtLeast(0),
                 parserVersion = parserVersion,
+                expectedAnswers = expectedAnswers.coerceAtLeast(0),
+                matchedAnswers = matchedAnswers.coerceAtLeast(0),
+                blankCount = blankCount.coerceAtLeast(0),
+                answerPages = answerPages,
             )
             d.copy(groups = d.groups + group) to group
         }

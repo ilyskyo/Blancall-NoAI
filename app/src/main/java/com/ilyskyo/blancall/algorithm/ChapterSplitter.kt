@@ -30,12 +30,24 @@ object ChapterSplitter {
 
     private data class Range(val start: Int, val end: Int, val title: String, val pageIndex: Int)
 
+    /** 切分结果：`usedFallback=true` 表示没有识别到章/节标题，按字符数分块。 */
+    data class SplitResult(
+        val chapters: List<ChapterPlan>,
+        val usedFallback: Boolean,
+    )
+
     fun split(
         pages: List<String>,
         blanks: List<PageBlank>,
         documentName: String,
-    ): List<ChapterPlan> {
-        if (pages.isEmpty()) return emptyList()
+    ): List<ChapterPlan> = splitWithReport(pages, blanks, documentName).chapters
+
+    fun splitWithReport(
+        pages: List<String>,
+        blanks: List<PageBlank>,
+        documentName: String,
+    ): SplitResult {
+        if (pages.isEmpty()) return SplitResult(emptyList(), usedFallback = false)
         val pageStarts = IntArray(pages.size)
         var cursor = 0
         pages.forEachIndexed { i, page ->
@@ -44,10 +56,10 @@ object ChapterSplitter {
         }
         val documentText = pages.joinToString("\n")
         val headings = collectHeadings(pages, pageStarts)
-        val chapters = headings.filter { it.isChapter }
+        val chapterHeadings = headings.filter { it.isChapter }
         val sections = headings.filter { !it.isChapter }
         val primary = when {
-            chapters.size >= 2 -> chapters
+            chapterHeadings.size >= 2 -> chapterHeadings
             sections.size >= 2 -> sections
             else -> emptyList()
         }
@@ -76,7 +88,7 @@ object ChapterSplitter {
             }
         }
 
-        return expanded.mapNotNull { range ->
+        val chapters = expanded.mapNotNull { range ->
             val raw = documentText.substring(range.start, range.end)
             val leading = raw.indexOfFirst { !it.isWhitespace() }
             if (leading < 0) return@mapNotNull null
@@ -110,6 +122,7 @@ object ChapterSplitter {
                 blanks = chapterBlanks,
             )
         }
+        return SplitResult(chapters = chapters, usedFallback = primary.isEmpty())
     }
 
     private fun collectHeadings(pages: List<String>, pageStarts: IntArray): List<Heading> {

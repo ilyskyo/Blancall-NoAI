@@ -68,6 +68,8 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         val busy: Boolean = false,
         val resultSaved: Boolean = false,
         val errorRes: Int? = null,
+        /** 每张已提交卡的评级（AGAIN/HARD/GOOD/EASY 的 value） */
+        val ratings: Map<Long, Int> = emptyMap(),
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -121,9 +123,9 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                 _state.value = UiState(phase = Phase.FAILED, articleId = primaryId)
                 return@launch
             }
-            // 问答默写只认当前配置里的 CUSTOM 条目；不再有旧版 Store，也没有通用卡。
+            // 只认当前配置里的 CUSTOM 条目；通用问答卡存放在 articleId=0 的配置里。
             // 按文章顺序 + 配置条目顺序取卡，保证同一篇文章的问答卡顺序稳定。
-            fullItems = perArticle.flatMap { (articleId, _, config) ->
+            val articleItems = perArticle.flatMap { (articleId, _, config) ->
                 config?.entries.orEmpty()
                     .filter { it.type == KnowledgeCardConfigStore.EntryType.CUSTOM }
                     .mapNotNull { entry ->
@@ -138,6 +140,22 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                         )
                     }
             }.distinctBy { it.id }
+            val generalItems = withContext(Dispatchers.IO) {
+                configStore.selectedConfig(0L)?.entries.orEmpty()
+                    .filter { it.type == KnowledgeCardConfigStore.EntryType.CUSTOM }
+                    .mapNotNull { entry ->
+                        val id = KnowledgeCardConfigStore.cardIdFromKey(entry.key)
+                            ?: return@mapNotNull null
+                        CardItem(
+                            id = id,
+                            articleId = 0L,
+                            question = entry.question,
+                            answer = entry.answer,
+                            articleScoped = false,
+                        )
+                    }
+            }.distinctBy { it.id }
+            fullItems = articleItems + generalItems.filter { g -> articleItems.none { it.id == g.id } }
             if (fullItems.isEmpty()) {
                 _state.value = UiState(
                     phase = Phase.EMPTY,
@@ -151,7 +169,8 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                 articleId = primaryId,
                 articleTitle = perArticle.firstOrNull()?.second.orEmpty(),
                 items = fullItems,
-                selectedIds = fullItems.mapTo(LinkedHashSet()) { it.id },
+                // 默认只勾本文章卡片；通用卡由用户主动勾选。只有通用卡时才全选。
+                selectedIds = articleItems.ifEmpty { fullItems }.mapTo(LinkedHashSet()) { it.id },
             )
         }
     }
@@ -207,6 +226,7 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
             busy = false,
             resultSaved = false,
             errorRes = null,
+            ratings = emptyMap(),
         )
     }
 
@@ -248,10 +268,17 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                 similarity = sim,
                 clauseCount = clauses.size,
             )
+            val rating = ratingFor(
+                similarity = sim,
+                accuracy = check.overallScore,
+                useSimilarityRating = AppPrefs.useSimilarityRating,
+                strongHinted = false,
+            )
             _state.value = _state.value.copy(
                 busy = false,
                 outcome = outcome,
                 outcomes = _state.value.outcomes + outcome,
+                ratings = _state.value.ratings + (cardId to rating.value),
             )
         }
     }
@@ -321,10 +348,11 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                     val sourceArticleIds = outcomes.map { it.articleId }
                         .filter { it > 0L }
                         .distinct()
-                    val recordArticleId = if (sourceArticleIds.size <= 1) {
-                        sourceArticleIds.firstOrNull() ?: cur.articleId
-                    } else {
-                        -1L
+                    val recordArticleId = when {
+                        sourceArticleIds.size > 1 -> -1L
+                        sourceArticleIds.size == 1 -> sourceArticleIds.first()
+                        // 只有通用问答卡：不归属任何文章，避免污染某一篇的统计
+                        else -> 0L
                     }
                     val record = PracticeRecord(
                         articleId = recordArticleId,

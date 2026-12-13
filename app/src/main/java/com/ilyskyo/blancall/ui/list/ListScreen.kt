@@ -203,6 +203,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     var crossSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var showGroupPicker by remember { mutableStateOf(false) }
+    var showCreateGroup by remember { mutableStateOf(false) }
 
     // 长按进多选 = 「长按操作」：自动收起悬浮底部导航栏 —— 多选操作栏（删除/打标签/跨文复习）
     // 紧贴屏幕底部，导航栏还在时按钮会落进它的覆盖区、点不到（真机反馈）。
@@ -799,6 +800,12 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    TextButton(onClick = {
+                        showGroupPicker = false
+                        showCreateGroup = true
+                    }) {
+                        Text(stringResource(com.ilyskyo.blancall.R.string.document_group_create))
+                    }
                     groupData.groups.forEach { group ->
                         TextButton(onClick = {
                             groupStore.setArticleGroups(selectedIds, group.id)
@@ -857,6 +864,15 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                 TextButton(onClick = { deleteTargets = emptyList() }) { Text(stringResource(com.ilyskyo.blancall.R.string.cancel)) }
             }
         )
+    }
+
+    AnimatedOverlayPresence(visible = showCreateGroup) {
+        if (showCreateGroup) {
+            ArticleGroupCreateDialog(
+                store = groupStore,
+                onDismiss = { showCreateGroup = false },
+            )
+        }
     }
 
     // 导出 / 出卷面板（同一入口：选 1 篇 = 单篇导出，选多篇 = 组卷）

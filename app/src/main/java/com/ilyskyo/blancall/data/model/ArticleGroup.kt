@@ -22,6 +22,14 @@ data class ArticleGroup(
     val sourcePages: Int = 0,
     /** 解析器版本（可选） */
     val parserVersion: Int = 0,
+    /** 导入时答案表声明的答案总数（无答案表时为 0） */
+    val expectedAnswers: Int = 0,
+    /** 导入时成功定位/匹配的答案数 */
+    val matchedAnswers: Int = 0,
+    /** 导入生成的空位总数 */
+    val blankCount: Int = 0,
+    /** 答案表页码（1 基）→ 该页答案条数；只存索引，不存答案全文 */
+    val answerPages: Map<Int, Int> = emptyMap(),
 )
 
 /** 组库快照（不可变；由 [com.ilyskyo.blancall.data.repository.ArticleGroupStore] 的 StateFlow 发布） */

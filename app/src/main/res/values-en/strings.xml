@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">Blancall</string>
     <string name="nav_home">Home</string>
     <string name="nav_articles">My Articles</string>
@@ -1912,6 +1912,7 @@
     <string name="tag_detail_articles">Articles</string>
     <string name="knowledge_card_scope_this_article">This article only</string>
     <string name="knowledge_card_scope_this_tag">Only "%1$s"</string>
+    <string name="knowledge_card_scope_this_group">Only group "%1$s"</string>
     <string name="knowledge_card_scope_empty">No reviewable sentences in this scope</string>
     <string name="practice_history_sources">Source articles</string>
     <string name="practice_history_no_sources">This old record has no source articles</string>
@@ -2038,6 +2039,26 @@
 <string name="document_warning_not_subsequence">Skipped pages: %1$d — the blank version is not a subsequence of the full version</string>
 <string name="document_warning_low_match">Answer match %1$d%%; check the preview</string>
 <string name="document_warning_geometry">Blank positions detected from layout: %1$d; answers matched: %2$d of %3$d. Verify each chapter\'s blanks.</string>
+    <string name="document_warning_answer_located">Full + answer key: page-order matches %1$d of %2$d</string>
+    <string name="document_warning_no_chapter">No chapter headings found; split by character count</string>
+    <string name="document_import_options">Generate</string>
+    <string name="document_import_opt_group">Create article group</string>
+    <string name="document_import_opt_split">Split by chapter</string>
+    <string name="document_import_opt_cloze">Cloze configs</string>
+    <string name="document_import_opt_qa">Q&amp;A cards</string>
+    <string name="document_import_opt_sentence">Sentence cards</string>
+    <string name="document_import_review_hint">Blank + answer key uses layout detection. Open each chapter and verify its blanks before writing.</string>
+    <string name="document_import_blank_review">Blanks in this chapter verified</string>
+    <string name="document_import_blank_reviewed">Verified</string>
+    <string name="document_import_blank_unreviewed">To verify</string>
+    <string name="document_import_low_confidence">Low confidence</string>
+    <string name="document_import_merge_next">Merge next blank</string>
+    <string name="document_import_error_review">Verify the detected blanks chapter by chapter first</string>
+    <string name="document_import_export_report">Export report</string>
+    <string name="document_import_low_pages">Low-match pages (below 70%%)</string>
+    <string name="document_import_page_match">Page %1$d: %2$d / %3$d</string>
+    <string name="document_import_unmatched">Unmatched answers (first 10)</string>
+    <string name="document_import_page_answer">Page %1$d · %2$s</string>
 <string name="document_groups_title">Article groups</string>
 <string name="document_groups_empty">No groups yet. They are created when you import PDFs via Document group import.</string>
 <string name="document_group_article_count">Articles: %1$d</string>
@@ -2047,6 +2068,14 @@
 <string name="document_group_filter_ungrouped">Ungrouped</string>
 <string name="document_group_move_title">Move to article group</string>
 <string name="document_group_move_none">Remove from group</string>
+    <string name="document_group_create">New group</string>
+    <string name="document_group_name_hint">Group name</string>
+    <string name="document_group_progress">Started %1$d/%2$d</string>
+    <string name="document_group_due">Due %1$d</string>
+    <string name="document_group_avg_accuracy">Average accuracy %1$d%%</string>
+    <string name="document_group_last_study">Last studied %1$s</string>
+    <string name="document_group_no_study">Not started</string>
+    <string name="document_group_remove_confirm">%1$s will return to ungrouped.</string>
 <string name="document_group_delete">Delete group</string>
 <string name="document_group_delete_confirm">Delete group %1$s? The articles will be kept; only the grouping is removed.</string>
 <string name="document_group_rename_failed">The name is duplicated or invalid.</string>
@@ -2070,6 +2099,11 @@
 <string name="qa_dictation">Q&amp;A Dictation</string>
 <string name="qa_pick_title">Select cards to dictate</string>
     <string name="qa_pick_article">Cards in this article</string>
+    <string name="qa_pick_general">General Q&amp;A cards</string>
+    <string name="qa_general_manage">Manage</string>
+    <string name="qa_general_hint">General cards are not tied to an article. Select them manually in any article\'s Q&amp;A dictation.</string>
+    <string name="qa_general_config_name">General Q&amp;A cards</string>
+    <string name="qa_completed_cards">Cards completed: %1$d</string>
     <string name="qa_pick_empty">No Q&amp;A cards in this article yet</string>
 <string name="qa_progress">Card %1$d / %2$d</string>
 <string name="qa_exit_title">Exit Q&amp;A Dictation</string>

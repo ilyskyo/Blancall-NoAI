@@ -31,6 +31,10 @@ object BlankGeometryDetector {
         val candidateCount: Int,
         /** 成功配上答案的数量 */
         val matchedAnswers: Int,
+        /** 逐页答案匹配统计 */
+        val pageMatches: List<PageMatch> = emptyList(),
+        /** 答案表里有、但本页没有候选空可配的答案 */
+        val unmatchedAnswers: List<UnmatchedAnswer> = emptyList(),
     )
 
     private const val MARK_START = '\uE000'
@@ -53,6 +57,8 @@ object BlankGeometryDetector {
         if (rawPages.isEmpty()) return Result(emptyList(), emptyList(), 0, 0)
         var candidateCount = 0
         var matched = 0
+        val pageMatches = mutableListOf<PageMatch>()
+        val unmatched = mutableListOf<UnmatchedAnswer>()
 
         // 1) 在未压缩空白的原始页上替换候选（从后往前，保证前面候选的坐标有效）
         val marked = rawPages.mapIndexed { index, raw ->
@@ -62,7 +68,12 @@ object BlankGeometryDetector {
                 .filter { it.isNotEmpty() }
             val candidates = detectCandidates(raw)
             candidateCount += candidates.size
-            if (expected.isEmpty() || candidates.isEmpty()) return@mapIndexed raw
+            if (expected.isEmpty()) return@mapIndexed raw
+            if (candidates.isEmpty()) {
+                pageMatches += PageMatch(index, expected.size, 0)
+                expected.forEach { unmatched += UnmatchedAnswer(index, it) }
+                return@mapIndexed raw
+            }
 
             val pool = if (candidates.size <= expected.size) {
                 candidates.toMutableList()
@@ -86,6 +97,8 @@ object BlankGeometryDetector {
                 if (index < 0) break
                 pairs += pool.removeAt(index) to answer
             }
+            pageMatches += PageMatch(index, expected.size, pairs.size)
+            expected.drop(pairs.size).forEach { unmatched += UnmatchedAnswer(index, it) }
             val sb = StringBuilder(raw)
             pairs.sortedByDescending { it.first.start }.forEach { (candidate, answer) ->
                 sb.replace(candidate.start, candidate.end, "$MARK_START$answer$MARK_END")
@@ -134,7 +147,14 @@ object BlankGeometryDetector {
             }
             pages += out.toString()
         }
-        return Result(pages, blanks, candidateCount, matched)
+        return Result(
+            pages = pages,
+            pageBlanks = blanks,
+            candidateCount = candidateCount,
+            matchedAnswers = matched,
+            pageMatches = pageMatches,
+            unmatchedAnswers = unmatched.take(100),
+        )
     }
 
     /** 识别一页里的候选空；重叠候选只保留置信度高的一个。 */

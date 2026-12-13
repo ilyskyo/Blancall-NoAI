@@ -1,4 +1,4 @@
-// Copyright (c) 2026 ilyskyo
+﻿// Copyright (c) 2026 ilyskyo
 // SPDX-License-Identifier: MIT
 
 package com.ilyskyo.blancall.data.repository
@@ -129,7 +129,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
          * 号段整体从 1e12 起，旧版自建卡的 1、2、3… 不会撞上。
          */
         fun newCustomKey(articleId: Long, existing: Set<String>): String {
-            val base = CUSTOM_ID_BASE + articleId.coerceAtLeast(1L) * CUSTOM_ID_STRIDE
+            val base = CUSTOM_ID_BASE + articleId.coerceAtLeast(0L) * CUSTOM_ID_STRIDE
             var n = 1L
             while (true) {
                 val key = KnowledgeCardKey.qa(base + n)
@@ -141,7 +141,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
 
     /** 某篇文章的全部配置与当前选中项；文章不存在/读盘失败时返回空状态。 */
     fun articleState(articleId: Long): ArticleState = synchronized(lock) {
-        if (articleId <= 0L) return ArticleState(0L, emptyList())
+        if (articleId < 0L) return ArticleState(0L, emptyList())
         runCatching { parseArticle(readRoot(), articleId) }
             .getOrElse { ArticleState(0L, emptyList()) }
     }
@@ -176,7 +176,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
      * 进而共享 FSRS 状态，删除其中一套时还会把另一套的学习记录一起清掉。
      */
     fun usedEntryKeys(articleId: Long): Set<String> = synchronized(lock) {
-        if (articleId <= 0L) return emptySet()
+        if (articleId < 0L) return emptySet()
         val root = runCatching { readRoot() }.getOrElse { return emptySet() }
         val arr = root.optJSONObject("articles")
             ?.optJSONObject(articleId.toString())
@@ -213,7 +213,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
      * 输入非法、写盘失败返回 null；成功返回最新文章状态。
      */
     fun saveConfig(articleId: Long, config: Config): ArticleState? = synchronized(lock) {
-        if (articleId <= 0L) return null
+        if (articleId < 0L) return null
         val cleaned = normalizeEntries(config.entries)
         if (cleaned == null) return null
         try {
@@ -244,7 +244,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
 
     /** 设为当前配置；configId<=0 表示清除当前配置（回到自动抽卡）。 */
     fun setSelected(articleId: Long, configId: Long): ArticleState? = synchronized(lock) {
-        if (articleId <= 0L) return null
+        if (articleId < 0L) return null
         try {
             val root = readRoot()
             val articles = articlesOf(root)
@@ -261,7 +261,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
 
     /** 重命名；空白名称沿用原名。 */
     fun renameConfig(articleId: Long, configId: Long, name: String): ArticleState? = synchronized(lock) {
-        if (articleId <= 0L || configId <= 0L) return null
+        if (articleId < 0L || configId <= 0L) return null
         try {
             val root = readRoot()
             val articles = articlesOf(root)
@@ -281,7 +281,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
 
     /** 复制一套配置；自定义卡分配新键，避免两套配置共享一份学习状态。 */
     fun duplicateConfig(articleId: Long, configId: Long, newName: String): ArticleState? = synchronized(lock) {
-        if (articleId <= 0L || configId <= 0L) return null
+        if (articleId < 0L || configId <= 0L) return null
         try {
             val root = readRoot()
             val articles = articlesOf(root)
@@ -312,7 +312,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
 
     /** 删除一套配置；若删的是当前配置，当前项清空（回到自动抽卡）。 */
     fun deleteConfig(articleId: Long, configId: Long): DeleteResult? = synchronized(lock) {
-        if (articleId <= 0L || configId <= 0L) return null
+        if (articleId < 0L || configId <= 0L) return null
         try {
             val root = readRoot()
             val articles = articlesOf(root)

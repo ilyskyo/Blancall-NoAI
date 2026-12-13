@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
@@ -36,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -49,9 +53,16 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import android.widget.Toast
 import com.ilyskyo.blancall.R
+import com.ilyskyo.blancall.algorithm.EbbinghausScheduler
+import com.ilyskyo.blancall.algorithm.ReviewTemplate
 import com.ilyskyo.blancall.data.model.ArticleGroup
 import com.ilyskyo.blancall.data.repository.ArticleGroupStore
 import com.ilyskyo.blancall.data.repository.ArticleRepository
+import com.ilyskyo.blancall.data.repository.FsrsStateStore
+import com.ilyskyo.blancall.data.repository.RecordRepository
+import com.ilyskyo.blancall.ui.theme.AppPrefs
+import java.text.SimpleDateFormat
+import java.util.Locale
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
@@ -62,6 +73,7 @@ import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
 import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import com.ilyskyo.blancall.ui.tag.TagColorPicker
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,10 +105,62 @@ fun ArticleGroupsScreen(navController: NavController) {
         hasObservedData = { allArticles.isNotEmpty() },
     )
 
+    val recordRepo = remember {
+        RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath)
+    }
+    val allRecords by recordRepo.records.collectAsState()
+    val fsrsStore = remember {
+        FsrsStateStore.getInstance(context.filesDir.resolve("fsrs_state.json").absolutePath)
+    }
+    val fsrsRevision by fsrsStore.revision.collectAsState()
+    var fsrsStates by remember { mutableStateOf(fsrsStore.allStates()) }
+    var pausedIds by remember { mutableStateOf(fsrsStore.pausedArticleIds()) }
+    var enrolledIds by remember { mutableStateOf(fsrsStore.enrolledIds()) }
+    LaunchedEffect(fsrsRevision) {
+        fsrsStore.awaitLoaded()
+        fsrsStates = fsrsStore.allStates()
+        pausedIds = fsrsStore.pausedArticleIds()
+        enrolledIds = fsrsStore.enrolledIds()
+    }
+    val templateId by AppPrefs.reviewTemplateFlow.collectAsState()
+    val template = remember(templateId) { ReviewTemplate.fromId(templateId) }
+    val recordsByArticle = remember(allRecords) { allRecords.groupBy { it.articleId } }
+    data class GroupStat(val started: Int, val due: Int, val lastStudy: Long?)
+    val statsByGroup by produceState<Map<Long, GroupStat>>(
+        initialValue = emptyMap(),
+        data.groups, allArticles, recordsByArticle, fsrsStates, pausedIds, enrolledIds, template,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val byId = allArticles.associateBy { it.id }
+            data.groups.associate { group ->
+                val groupArticles = data.articleIdsOf(group.id).mapNotNull { byId[it] }
+                var started = 0
+                var due = 0
+                var last: Long? = null
+                groupArticles.forEach { article ->
+                    val records = recordsByArticle[article.id].orEmpty()
+                    if (records.isNotEmpty() || (fsrsStates[article.id]?.reviewCount ?: 0) > 0) started++
+                    if (EbbinghausScheduler.getReviewStatus(
+                            fsrsStates[article.id],
+                            records,
+                            template,
+                            paused = article.id in pausedIds,
+                            inPlan = article.id in enrolledIds,
+                        ) is EbbinghausScheduler.ReviewStatus.DUE
+                    ) due++
+                    records.maxOfOrNull { it.timestamp }?.let { last = maxOf(last ?: it, it) }
+                }
+                group.id to GroupStat(started, due, last)
+            }
+        }
+    }
+    val lastStudyFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+
     // 组操作：⋯ 菜单 → 重命名 / 删除（删除只解除分组，文章保留）
     var menuGroupId by remember { mutableStateOf<Long?>(null) }
     var renameTarget by remember { mutableStateOf<ArticleGroup?>(null) }
     var deleteTarget by remember { mutableStateOf<ArticleGroup?>(null) }
+    var createOpen by remember { mutableStateOf(false) }
 
     // 组列表的就绪由 rememberDataReady 负责（会自行 snapshot）
 
@@ -121,7 +185,13 @@ fun ArticleGroupsScreen(navController: NavController) {
             ) {
                 BackButton(onClick = { navController.popBackStack() })
                 Spacer(Modifier.width(12.dp))
-                TopBarTitle(text = stringResource(R.string.document_groups_title))
+                TopBarTitle(
+                    text = stringResource(R.string.document_groups_title),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { createOpen = true }) {
+                    Text(stringResource(R.string.document_group_create))
+                }
             }
 
             if (!groupsReady || !articlesReady) {
@@ -139,6 +209,10 @@ fun ArticleGroupsScreen(navController: NavController) {
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { navController.navigate(AppRoutes.IMPORT_DOC) }) {
                             Text(stringResource(R.string.document_import_title))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(onClick = { createOpen = true }) {
+                            Text(stringResource(R.string.document_group_create))
                         }
                     }
                 }
@@ -182,6 +256,25 @@ fun ArticleGroupsScreen(navController: NavController) {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    val stat = statsByGroup[group.id]
+                                    if (stat != null) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(
+                                                R.string.document_group_progress,
+                                                stat.started,
+                                                data.articleIdsOf(group.id).count { it in existingIds },
+                                            ) + "  ·  " + stringResource(R.string.document_group_due, stat.due) +
+                                                "  ·  " + (stat.lastStudy?.let {
+                                                    stringResource(
+                                                        R.string.document_group_last_study,
+                                                        lastStudyFormat.format(it),
+                                                    )
+                                                } ?: stringResource(R.string.document_group_no_study)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                                 Box {
                                     IconButton(
@@ -245,6 +338,69 @@ fun ArticleGroupsScreen(navController: NavController) {
             )
         }
     }
+    AnimatedOverlayPresence(visible = createOpen) {
+        if (createOpen) {
+            ArticleGroupCreateDialog(
+                store = store,
+                onDismiss = { createOpen = false },
+            )
+        }
+    }
+}
+
+/** 手动新建空分组：不经过文档导入也能先建组，再从列表多选移入。 */
+@Composable
+internal fun ArticleGroupCreateDialog(
+    store: ArticleGroupStore,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    BlancallAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(R.string.document_group_create), fontWeight = FontWeight.SemiBold)
+        },
+        text = {
+            TextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.document_group_name_hint)) },
+                shape = SmoothRoundedCornerShape(10.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val trimmed = name.trim()
+                    if (trimmed.isEmpty()) return@TextButton
+                    scope.launch {
+                        val created = withContext(Dispatchers.IO) {
+                            store.create(name = trimmed, color = 0xA8C7B8)
+                        }
+                        if (created != null) {
+                            onDismiss()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.document_group_rename_failed),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 /** 组重命名：重名/超长/空名由 Store 拒绝，这里只负责提示。 */
@@ -257,29 +413,46 @@ internal fun ArticleGroupRenameDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember(group.id) { mutableStateOf(group.name) }
+    var color by remember(group.id) { mutableStateOf(group.color) }
     BlancallAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(stringResource(R.string.rename_action), fontWeight = FontWeight.SemiBold)
         },
         text = {
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                shape = SmoothRoundedCornerShape(10.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                ),
-            )
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                TextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    shape = SmoothRoundedCornerShape(10.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                    ),
+                )
+                Spacer(Modifier.height(10.dp))
+                TagColorPicker(
+                    color = color,
+                    previewName = name,
+                    onColorChange = { color = it },
+                )
+            }
         },
         confirmButton = {
             TextButton(onClick = {
                 val trimmed = name.trim()
                 if (trimmed.isEmpty()) return@TextButton
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { store.rename(group.id, trimmed) }
+                    val ok = withContext(Dispatchers.IO) {
+                        val renamed = store.rename(group.id, trimmed)
+                        if (renamed) store.setColor(group.id, color)
+                        renamed
+                    }
                     if (ok) {
                         onDismiss()
                     } else {

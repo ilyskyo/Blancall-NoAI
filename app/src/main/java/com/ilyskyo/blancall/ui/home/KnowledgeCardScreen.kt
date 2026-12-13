@@ -154,6 +154,7 @@ fun KnowledgeCardScreen(
     queueLimit: Int = 0,
     scopeArticleId: Long = -1L,
     scopeTagId: Long = -1L,
+    scopeGroupId: Long = -1L,
     focusKey: String = "",
 ) {
     val context = LocalContext.current
@@ -206,6 +207,11 @@ fun KnowledgeCardScreen(
     // ── 抽句范围筛选（AppPrefs 持久化）：标签 + 文章两个维度，空 = 该维度不限 ──
     val tagStore = remember { TagStore.getInstance(context.filesDir) }
     val tagData by tagStore.data.collectAsState()
+    val groupStore = remember { com.ilyskyo.blancall.data.repository.ArticleGroupStore.getInstance(context.filesDir) }
+    val groupData by groupStore.data.collectAsState()
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { groupStore.snapshot() }
+    }
     // 首次进入 priming：IO 读盘 → 发布 StateFlow
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { tagStore.snapshot() } }
     val rawSentenceFilter by AppPrefs.knowledgeCardTagFilterFlow.collectAsState()
@@ -217,6 +223,9 @@ fun KnowledgeCardScreen(
     }
     var activeScopeTag by rememberSaveable(scopeTagId) {
         mutableLongStateOf(scopeTagId.takeIf { it > 0L } ?: -1L)
+    }
+    var activeScopeGroup by rememberSaveable(scopeGroupId) {
+        mutableLongStateOf(scopeGroupId.takeIf { it > 0L } ?: -1L)
     }
     var showFilterSheet by remember { mutableStateOf(false) }
     // 右上角 ⋮ 菜单：遮挡开关 + 复习入口（与文章详情页/练习页同款玻璃菜单）
@@ -244,9 +253,15 @@ fun KnowledgeCardScreen(
     val validScopeTag = remember(activeScopeTag, tagData) {
         activeScopeTag.takeIf { id -> id > 0L && tagData.tags.any { it.id == id } }
     }
-    val scopeActive = validScopeArticle != null || validScopeTag != null
+    val validScopeGroup = remember(activeScopeGroup, groupData) {
+        activeScopeGroup.takeIf { id -> id > 0L && groupData.groups.any { it.id == id } }
+    }
+    val scopeActive = validScopeArticle != null || validScopeTag != null || validScopeGroup != null
     val scopeTagName: String = remember(validScopeTag, tagData) {
         validScopeTag?.let { id -> tagData.tags.firstOrNull { it.id == id }?.name }.orEmpty()
+    }
+    val scopeGroupName: String = remember(validScopeGroup, groupData) {
+        validScopeGroup?.let { id -> groupData.groups.firstOrNull { it.id == id }?.name }.orEmpty()
     }
     val scopeLabel = when {
         validScopeArticle != null -> stringResource(com.ilyskyo.blancall.R.string.knowledge_card_scope_this_article)
@@ -254,18 +269,26 @@ fun KnowledgeCardScreen(
             com.ilyskyo.blancall.R.string.knowledge_card_scope_this_tag,
             scopeTagName,
         )
+        validScopeGroup != null -> stringResource(
+            com.ilyskyo.blancall.R.string.knowledge_card_scope_this_group,
+            scopeGroupName,
+        )
         else -> ""
     }
     // 筛选后的文章池（组合与回退语义见 [resolveSentencePool]：任何维度命中为空都回退
     // 上一级，保证「选了文章却抽不出句子」的空池不会出现）
     val sentencePool = remember(
-        articles, tagData, validSentenceFilter, validArticleFilter,
-        validScopeArticle, validScopeTag,
+        articles, tagData, groupData, validSentenceFilter, validArticleFilter,
+        validScopeArticle, validScopeTag, validScopeGroup,
     ) {
         when {
             validScopeArticle != null -> articles.filter { it.id == validScopeArticle }
-            // 来源限定是硬范围：标签下没有文章就给空态，不偷偷回退到全部
+            // 来源限定是硬范围：标签/组下没有文章就给空态，不偷偷回退到全部
             validScopeTag != null -> TagOps.filterArticles(articles, tagData, setOf(validScopeTag), false)
+            validScopeGroup != null -> {
+                val ids = groupData.articleIdsOf(validScopeGroup).toSet()
+                articles.filter { it.id in ids }
+            }
             else -> resolveSentencePool(articles, tagData, validSentenceFilter, validArticleFilter)
         }
     }
@@ -302,6 +325,7 @@ fun KnowledgeCardScreen(
     fun clearScope() {
         activeScopeArticle = -1L
         activeScopeTag = -1L
+        activeScopeGroup = -1L
         positioned = false
         currentIndex = 0
         queue = null

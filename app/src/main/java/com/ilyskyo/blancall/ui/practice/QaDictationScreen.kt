@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -53,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ilyskyo.blancall.R
+import com.ilyskyo.blancall.algorithm.FsrsEngine
 import com.ilyskyo.blancall.algorithm.QaDictationScoring
 import com.ilyskyo.blancall.data.handwriting.HandwritingScript
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
@@ -95,6 +97,7 @@ fun QaDictationScreen(navController: NavController, articleIds: List<Long>) {
     }
 
     var showExitDialog by remember { mutableStateOf(false) }
+    var showGeneralLibrary by remember { mutableStateOf(false) }
 
     fun requestBack() {
         when (state.phase) {
@@ -172,6 +175,7 @@ fun QaDictationScreen(navController: NavController, articleIds: List<Long>) {
                 onSelectAll = vm::selectAll,
                 onDeselectAll = vm::deselectAll,
                 onStart = vm::start,
+                onManageGeneral = { showGeneralLibrary = true },
             )
 
             QaDictationViewModel.Phase.PRACTICE -> QaPracticeContent(
@@ -217,6 +221,15 @@ fun QaDictationScreen(navController: NavController, articleIds: List<Long>) {
             },
         )
     }
+
+    if (showGeneralLibrary) {
+        QaCardLibrarySheet(
+            onDismiss = {
+                showGeneralLibrary = false
+                vm.reload()
+            },
+        )
+    }
 }
 
 @Composable
@@ -226,8 +239,10 @@ private fun QaPickContent(
     onSelectAll: () -> Unit,
     onDeselectAll: () -> Unit,
     onStart: () -> Unit,
+    onManageGeneral: () -> Unit,
 ) {
-    val articleCards = state.items
+    val articleCards = state.items.filter { it.articleScoped }
+    val generalCards = state.items.filterNot { it.articleScoped }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -272,9 +287,43 @@ private fun QaPickContent(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            item(key = "article_header") { QaSectionHeader(stringResource(R.string.qa_pick_article)) }
-            items(articleCards, key = { it.id }) { card ->
-                QaCardRow(card, card.id in state.selectedIds, onToggle)
+            if (articleCards.isNotEmpty()) {
+                item(key = "article_header") { QaSectionHeader(stringResource(R.string.qa_pick_article)) }
+                items(articleCards, key = { it.id }) { card ->
+                    QaCardRow(card, card.id in state.selectedIds, onToggle)
+                }
+            }
+            if (generalCards.isNotEmpty()) {
+                item(key = "general_header") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            QaSectionHeader(stringResource(R.string.qa_pick_general))
+                        }
+                        TextButton(onClick = onManageGeneral) {
+                            Text(
+                                stringResource(R.string.qa_general_manage),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+                items(generalCards, key = { it.id }) { card ->
+                    QaCardRow(card, card.id in state.selectedIds, onToggle)
+                }
+            } else {
+                item(key = "general_manage") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            QaSectionHeader(stringResource(R.string.qa_pick_general))
+                        }
+                        TextButton(onClick = onManageGeneral) {
+                            Text(
+                                stringResource(R.string.qa_general_manage),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -469,11 +518,13 @@ private fun QaPracticeContent(
                         )
                     }
                     item(key = "correct_answer") {
-                        Text(
-                            stringResource(R.string.answer_correct_label, card.answer),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        SelectionContainer {
+                            Text(
+                                stringResource(R.string.answer_correct_label, card.answer),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                     item(key = "next") {
                         Button(
@@ -526,6 +577,29 @@ private fun QaResultContent(
             onViewArticleData = null,
             a11yScoreRes = R.string.a11y_qa_score,
         )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.qa_completed_cards, state.outcomes.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val ratingCounts = state.ratings.values.groupingBy { it }.eachCount()
+        listOf(
+            FsrsEngine.Rating.AGAIN to R.string.rating_again,
+            FsrsEngine.Rating.HARD to R.string.rating_hard,
+            FsrsEngine.Rating.GOOD to R.string.rating_good,
+            FsrsEngine.Rating.EASY to R.string.rating_easy,
+        ).forEach { (rating, label) ->
+            val count = ratingCounts[rating.value] ?: 0
+            if (count > 0) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(label) + " · " + count,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onRestart,

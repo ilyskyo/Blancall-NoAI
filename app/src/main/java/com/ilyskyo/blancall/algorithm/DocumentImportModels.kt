@@ -39,9 +39,27 @@ enum class BlankSource {
     TABLE_CELL,
     /** 括号空 */
     BRACKET,
+    /** 完整版 + 答案版：按页序在原文中定位到的答案 */
+    ANSWER_KEY,
     /** 答案表里有、但找不到位置 */
     ANSWER_ONLY,
 }
+
+/** 单页答案匹配统计（用于预览页标出低匹配页）。 */
+data class PageMatch(
+    val pageIndex: Int,
+    val expected: Int,
+    val matched: Int,
+) {
+    val rate: Float
+        get() = if (expected <= 0) 1f else (matched.toFloat() / expected).coerceIn(0f, 1f)
+}
+
+/** 答案表里有、但在该页原文中定位不到的答案。 */
+data class UnmatchedAnswer(
+    val pageIndex: Int,
+    val answer: String,
+)
 
 /** 页内空位（start/end 是页文本下标）。 */
 data class PageBlank(
@@ -85,9 +103,26 @@ data class ChapterPlan(
     val blanks: List<DocumentBlank>,
     val qaDrafts: List<QaDraft> = emptyList(),
     val sentenceDrafts: List<SentenceDraft> = emptyList(),
+    /** 本章页码范围对应的答案表条目数（无答案表时为 0） */
+    val expectedAnswers: Int = 0,
+    /** 本章页码范围里成功定位/匹配的答案数 */
+    val matchedAnswers: Int = 0,
 ) {
     val charCount: Int get() = content.length
+
+    val matchRate: Float
+        get() = if (expectedAnswers <= 0) 1f
+        else (matchedAnswers.toFloat() / expectedAnswers).coerceIn(0f, 1f)
 }
+
+/** 文档组导入的生成选项。默认全开，用户可在预览页关闭某一类产物。 */
+data class DocumentImportOptions(
+    val createGroup: Boolean = true,
+    val splitChapters: Boolean = true,
+    val writeCloze: Boolean = true,
+    val writeQaCards: Boolean = true,
+    val writeSentenceCards: Boolean = true,
+)
 
 /** 解析报告里的可本地化警告（算法层不直接产出 UI 文案）。 */
 sealed class ImportWarning {
@@ -105,6 +140,15 @@ sealed class ImportWarning {
         val matched: Int,
         val expected: Int,
     ) : ImportWarning()
+
+    /** 完整版+答案版：答案表按页序在原文中定位，位置不是由挖空版 diff 得到的。 */
+    data class AnswerLocated(
+        val matched: Int,
+        val expected: Int,
+    ) : ImportWarning()
+
+    /** 文档没有可识别的章/节标题，已按字符数分块。 */
+    object NoChapterTitle : ImportWarning()
 }
 
 /** 整份文档的解析报告。 */
@@ -118,6 +162,10 @@ data class DocumentParseReport(
     val roles: Map<Int, DocumentFileRole>,
     val groupName: String,
     val sourceName: String,
+    /** 逐页答案匹配统计；无答案表时为空 */
+    val pageMatches: List<PageMatch> = emptyList(),
+    /** 答案表里有、但定位不到的答案（最多保留前 100 条） */
+    val unmatchedAnswers: List<UnmatchedAnswer> = emptyList(),
 ) {
     val matchRate: Float
         get() = if (expectedAnswers <= 0) 1f

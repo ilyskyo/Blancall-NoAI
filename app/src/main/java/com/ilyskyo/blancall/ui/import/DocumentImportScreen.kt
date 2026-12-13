@@ -37,19 +37,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.ilyskyo.blancall.R
 import com.ilyskyo.blancall.algorithm.CardPreset
 import com.ilyskyo.blancall.algorithm.DocumentFileRole
 import com.ilyskyo.blancall.algorithm.ImportWarning
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.GlassCard
+import com.ilyskyo.blancall.ui.common.PressTier
+import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.common.TopBarTitle
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 
@@ -69,11 +79,36 @@ fun DocumentImportScreen(navController: NavController) {
     ) { uris ->
         vm.addFiles(uris)
     }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var previewChapter by remember { mutableStateOf<Int?>(null) }
+    var exportJson by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = exportJson
+        exportJson = null
+        if (uri != null && json != null) {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(state.phase, state.groupId) {
-        if (state.phase == DocumentImportViewModel.Phase.DONE && state.groupId > 0L) {
-            navController.navigate(AppRoutes.articleGroup(state.groupId)) {
-                popUpTo(AppRoutes.IMPORT_DOC) { inclusive = true }
+        if (state.phase == DocumentImportViewModel.Phase.DONE) {
+            if (state.groupId > 0L) {
+                navController.navigate(AppRoutes.articleGroup(state.groupId)) {
+                    popUpTo(AppRoutes.IMPORT_DOC) { inclusive = true }
+                }
+            } else {
+                navController.popBackStack()
             }
         }
     }
@@ -243,14 +278,57 @@ fun DocumentImportScreen(navController: NavController) {
 
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = stringResource(R.string.document_import_select_chapters),
+                        text = stringResource(R.string.document_import_options),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
                     )
+                    OptionRow(
+                        label = stringResource(R.string.document_import_opt_group),
+                        checked = state.options.createGroup,
+                    ) { vm.updateOptions { it.copy(createGroup = !it.createGroup) } }
+                    OptionRow(
+                        label = stringResource(R.string.document_import_opt_split),
+                        checked = state.options.splitChapters,
+                    ) { vm.updateOptions { it.copy(splitChapters = !it.splitChapters) } }
+                    OptionRow(
+                        label = stringResource(R.string.document_import_opt_cloze),
+                        checked = state.options.writeCloze,
+                    ) { vm.updateOptions { it.copy(writeCloze = !it.writeCloze) } }
+                    OptionRow(
+                        label = stringResource(R.string.document_import_opt_qa),
+                        checked = state.options.writeQaCards,
+                    ) { vm.updateOptions { it.copy(writeQaCards = !it.writeQaCards) } }
+                    OptionRow(
+                        label = stringResource(R.string.document_import_opt_sentence),
+                        checked = state.options.writeSentenceCards,
+                    ) { vm.updateOptions { it.copy(writeSentenceCards = !it.writeSentenceCards) } }
+
+                    if (state.requireReview) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.document_import_review_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.document_import_select_chapters),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.buildReportJson()?.let { exportJson = it; exportLauncher.launch("blancall-import-report.json") } }) {
+                            Text(stringResource(R.string.document_import_export_report))
+                        }
+                    }
                     report.chapters.forEachIndexed { index, chapter ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .pressClick(tier = PressTier.Plain) { previewChapter = index }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -268,11 +346,76 @@ fun DocumentImportScreen(navController: NavController) {
                                     text = "p${chapter.startPage + 1}-${chapter.endPage + 1}  ·  " +
                                         stringResource(R.string.document_import_chars, chapter.charCount) +
                                         "  ·  " +
-                                        stringResource(R.string.document_import_chapter_blanks, chapter.blanks.size),
+                                        stringResource(R.string.document_import_chapter_blanks, chapter.blanks.size) +
+                                        if (chapter.expectedAnswers > 0) {
+                                            "  ·  " + stringResource(
+                                                R.string.document_import_match,
+                                                (chapter.matchRate * 100).toInt(),
+                                            )
+                                        } else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (state.requireReview) {
+                                    Text(
+                                        text = stringResource(
+                                            if (index in state.reviewedChapters) {
+                                                R.string.document_import_blank_reviewed
+                                            } else {
+                                                R.string.document_import_blank_unreviewed
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (index in state.reviewedChapters) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                    )
+                                }
                             }
+                        }
+                    }
+
+                    val lowPages = report.pageMatches.filter { it.expected > 0 && it.rate < 0.7f }
+                    if (lowPages.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.document_import_low_pages),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        lowPages.take(12).forEach { page ->
+                            Text(
+                                text = stringResource(
+                                    R.string.document_import_page_match,
+                                    page.pageIndex + 1,
+                                    page.matched,
+                                    page.expected,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (report.unmatchedAnswers.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.document_import_unmatched),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        report.unmatchedAnswers.take(10).forEach { missed ->
+                            Text(
+                                text = stringResource(
+                                    R.string.document_import_page_answer,
+                                    missed.pageIndex + 1,
+                                    missed.answer,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
                     }
 
@@ -280,9 +423,12 @@ fun DocumentImportScreen(navController: NavController) {
                     // 缺少完整版时无法识别空位：只导入挖空版正文会得到一批没有练习的
                     // 半成品文章，直接禁止写入，让用户先补完整版。
                     val missingFull = report.warnings.any { it is ImportWarning.MissingFull }
+                    val unreviewed = state.requireReview &&
+                        state.selectedChapters.any { it !in state.reviewedChapters }
                     Button(
                         onClick = { vm.write() },
                         enabled = !missingFull &&
+                            !unreviewed &&
                             state.selectedChapters.isNotEmpty() &&
                             (state.phase == DocumentImportViewModel.Phase.PREVIEW ||
                                 state.phase == DocumentImportViewModel.Phase.DONE),
@@ -294,6 +440,38 @@ fun DocumentImportScreen(navController: NavController) {
                 }
             }
         }
+    }
+
+    previewChapter?.let { index ->
+        val report = state.report
+        val chapter = report?.chapters?.getOrNull(index)
+        if (report != null && chapter != null) {
+            ChapterBlanksSheet(
+                chapter = chapter,
+                chapterIndex = index,
+                requireReview = state.requireReview,
+                reviewed = index in state.reviewedChapters,
+                onDismiss = { previewChapter = null },
+                onAnswer = { blankIndex, answer -> vm.updateBlankAnswer(index, blankIndex, answer) },
+                onDelete = { blankIndex -> vm.deleteBlank(index, blankIndex) },
+                onMerge = { blankIndex -> vm.mergeBlankWithNext(index, blankIndex) },
+                onReviewed = { vm.setChapterReviewed(index, it) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OptionRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressClick(tier = PressTier.Plain, onClick = onToggle)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        Text(text = label, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -409,4 +587,10 @@ private fun warningText(warning: ImportWarning): String = when (warning) {
         warning.matched,
         warning.expected,
     )
+    is ImportWarning.AnswerLocated -> stringResource(
+        R.string.document_warning_answer_located,
+        warning.matched,
+        warning.expected,
+    )
+    is ImportWarning.NoChapterTitle -> stringResource(R.string.document_warning_no_chapter)
 }

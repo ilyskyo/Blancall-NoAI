@@ -160,7 +160,7 @@ class AppRoutesTest {
             AppRoutes.PRACTICE_PATTERN,
         )
         assertEquals(
-            "knowledge_cards?limit={limit}&articleId={articleId}&tagId={tagId}&focus={focus}",
+            "knowledge_cards?limit={limit}&articleId={articleId}&tagId={tagId}&groupId={groupId}&focus={focus}",
             AppRoutes.KNOWLEDGE_CARDS_PATTERN,
         )
         assertEquals(

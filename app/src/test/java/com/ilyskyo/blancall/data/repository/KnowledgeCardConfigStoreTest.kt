@@ -155,7 +155,9 @@ class KnowledgeCardConfigStoreTest {
             "答案",
         )
         assertNull(s.saveConfig(1L, KnowledgeCardConfigStore.Config(0L, "A", 0L, listOf(badBuiltin))))
-        assertNull(s.saveConfig(0L, KnowledgeCardConfigStore.Config(0L, "A", 0L, listOf(builtin()))))
+        // articleId=0 是通用问答卡命名空间，允许写入；负数仍视为非法
+        assertNotNull(s.saveConfig(0L, KnowledgeCardConfigStore.Config(0L, "A", 0L, listOf(builtin()))))
+        assertNull(s.saveConfig(-1L, KnowledgeCardConfigStore.Config(0L, "A", 0L, listOf(builtin()))))
     }
 
     @Test

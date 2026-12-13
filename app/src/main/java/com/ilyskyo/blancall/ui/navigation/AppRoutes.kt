@@ -80,7 +80,7 @@ object AppRoutes {
     const val TAG_MANAGER_PATTERN = "tag_manager?tagId={tagId}"
     const val TAG_PATTERN = "tag/{tagId}"
     const val KNOWLEDGE_CARDS_PATTERN =
-        "knowledge_cards?limit={limit}&articleId={articleId}&tagId={tagId}&focus={focus}"
+        "knowledge_cards?limit={limit}&articleId={articleId}&tagId={tagId}&groupId={groupId}&focus={focus}"
     const val PHILO_CONTENT_PATTERN = "philo_content/{libraryId}"
     const val PDF_PREVIEW_PATTERN = "pdf_preview?asset={asset}&title={title}"
     const val PRACTICE_HISTORY_PATTERN = "practice_history?day={day}&errorType={errorType}"
@@ -233,12 +233,14 @@ object AppRoutes {
         limit: Int = 0,
         articleId: Long = -1L,
         tagId: Long = -1L,
+        groupId: Long = -1L,
         focus: String? = null,
     ): String {
         val params = buildList {
             if (limit != 0) add("limit=$limit")
             if (articleId >= 0L) add("articleId=$articleId")
             if (tagId >= 0L) add("tagId=$tagId")
+            if (groupId >= 0L) add("groupId=$groupId")
             focus?.takeIf { it.isNotEmpty() }?.let { add("focus=$it") }
         }
         return if (params.isEmpty()) "knowledge_cards"
@@ -370,7 +372,7 @@ object AppRoutes {
         "STUDY_TASK_PATTERN" to listOf(Args.ARTICLE_ID),
         "TAG_MANAGER_PATTERN" to listOf(Args.TAG_ID),
         "TAG_PATTERN" to listOf(Args.TAG_ID),
-        "KNOWLEDGE_CARDS_PATTERN" to listOf(Args.LIMIT, Args.ARTICLE_ID, Args.TAG_ID, Args.FOCUS),
+        "KNOWLEDGE_CARDS_PATTERN" to listOf(Args.LIMIT, Args.ARTICLE_ID, Args.TAG_ID, Args.GROUP_ID, Args.FOCUS),
         "PHILO_CONTENT_PATTERN" to listOf(Args.LIBRARY_ID),
         "PDF_PREVIEW_PATTERN" to listOf(Args.ASSET, Args.TITLE),
         "PRACTICE_HISTORY_PATTERN" to listOf(Args.DAY, Args.ERROR_TYPE),

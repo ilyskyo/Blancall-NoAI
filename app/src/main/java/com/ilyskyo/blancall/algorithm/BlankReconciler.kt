@@ -23,6 +23,8 @@ object BlankReconciler {
         val blanks: List<PageBlank>,
         val matchedAnswers: Int,
         val expectedAnswers: Int,
+        /** 答案表里有、但在本页 diff 结果中找不到的答案 */
+        val unmatchedAnswers: List<String> = emptyList(),
     )
 
     fun reconcile(
@@ -30,7 +32,10 @@ object BlankReconciler {
         blanks: List<PageBlank>,
         expected: List<String>,
     ): Result {
-        if (blanks.isEmpty()) return Result(emptyList(), 0, expected.size)
+        if (blanks.isEmpty()) {
+            val missed = expected.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            return Result(emptyList(), 0, expected.size, missed)
+        }
         val cleanedExpected = expected
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -64,7 +69,7 @@ object BlankReconciler {
         // 统计覆盖率：答案表条目出现在任一 diff 答案中即视为命中
         val expandedToConcept = expandToExpected(pageText, expanded, cleanedExpected)
         val merged = mergeSplitAnswers(pageText, expandedToConcept, cleanedExpected)
-        val matched = cleanedExpected.count { ans ->
+        val unmatched = cleanedExpected.filterNot { ans ->
             val normalized = normalizeForMatch(ans)
             merged.any { item ->
                 val candidate = normalizeForMatch(item.answer)
@@ -72,7 +77,7 @@ object BlankReconciler {
                     (candidate.length >= 2 && normalized.contains(candidate))
             }
         }
-        return Result(merged, matched, expected.size)
+        return Result(merged, cleanedExpected.size - unmatched.size, expected.size, unmatched)
     }
 
     /**

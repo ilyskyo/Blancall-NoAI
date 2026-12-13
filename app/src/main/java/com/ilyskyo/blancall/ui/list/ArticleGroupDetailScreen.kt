@@ -29,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +48,7 @@ import androidx.navigation.NavController
 import com.ilyskyo.blancall.R
 import com.ilyskyo.blancall.algorithm.EbbinghausScheduler
 import com.ilyskyo.blancall.algorithm.ReviewTemplate
+import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.data.model.ArticleGroup
 import com.ilyskyo.blancall.data.repository.ArticleGroupStore
 import com.ilyskyo.blancall.data.repository.ArticleRepository
@@ -56,6 +58,7 @@ import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
 import com.ilyskyo.blancall.ui.common.rememberDataReady
@@ -93,6 +96,7 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
     var menuOpen by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ArticleGroup?>(null) }
     var deleteTarget by remember { mutableStateOf<ArticleGroup?>(null) }
+    var removeTarget by remember { mutableStateOf<Article?>(null) }
 
     val group = groupData.groups.firstOrNull { it.id == groupId }
     val ids = groupData.articleIdsOf(groupId).toSet()
@@ -136,6 +140,21 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
                 )
             }
         }
+    }
+
+    val startedCount = remember(articles, recordsByArticle, fsrsStates) {
+        articles.count { article ->
+            recordsByArticle[article.id].orEmpty().isNotEmpty() ||
+                (fsrsStates[article.id]?.reviewCount ?: 0) > 0
+        }
+    }
+    val dueCount = reviewStatusByArticle.values.count {
+        it is EbbinghausScheduler.ReviewStatus.DUE
+    }
+    val accuracy = remember(articles, recordsByArticle) {
+        val records = articles.flatMap { recordsByArticle[it.id].orEmpty() }
+        val total = records.sumOf { it.totalBlanks }
+        if (total <= 0) null else (records.sumOf { it.correctCount } * 100 / total)
     }
 
     Box(
@@ -210,6 +229,21 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (articles.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.document_group_progress,
+                            startedCount,
+                            articles.size,
+                        ) + "  ·  " + stringResource(R.string.document_group_due, dueCount) +
+                            (accuracy?.let {
+                                "  ·  " + stringResource(R.string.document_group_avg_accuracy, it)
+                            } ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -230,6 +264,12 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
                         shape = SmoothRoundedCornerShape(12.dp),
                     ) {
                         Text(stringResource(R.string.qa_dictation))
+                    }
+                    Button(
+                        onClick = { navController.navigate(AppRoutes.knowledgeCards(groupId = groupId)) },
+                        shape = SmoothRoundedCornerShape(12.dp),
+                    ) {
+                        Text(stringResource(R.string.reader_knowledge_cards))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -259,6 +299,7 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
                             reviewStatus = reviewStatusByArticle[article.id]
                                 ?: EbbinghausScheduler.ReviewStatus.NOT_STARTED,
                             onClick = { navController.navigate(AppRoutes.reader(article.id)) },
+                            onLongClick = { removeTarget = article },
                             onPractice = { navController.navigate(AppRoutes.practice(article.id)) },
                         )
                     }
@@ -291,6 +332,28 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
                 onDismiss = { deleteTarget = null },
                 // 删除成功后立即返回列表；删除只解除分组，文章本身保留
                 onDeleted = { navController.popBackStack() },
+            )
+        }
+    }
+    AnimatedOverlayPresence(visible = removeTarget != null) {
+        removeTarget?.let { article ->
+            BlancallAlertDialog(
+                onDismissRequest = { removeTarget = null },
+                title = { Text(stringResource(R.string.document_group_move_none), fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.document_group_remove_confirm, article.title)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        groupStore.setArticleGroup(article.id, 0L)
+                        removeTarget = null
+                    }) {
+                        Text(stringResource(R.string.document_group_move_none), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { removeTarget = null }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
             )
         }
     }

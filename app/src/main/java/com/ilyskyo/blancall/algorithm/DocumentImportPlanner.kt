@@ -45,21 +45,14 @@ object DocumentImportPlanner {
                         if (rate < 0.7f) {
                             warnings += ImportWarning.LowMatch((rate * 100).roundToInt())
                         }
-                        val chapters = ChapterSplitter.split(
-                            geometry.pages,
-                            geometry.pageBlanks,
-                            groupName,
-                        ).map { chapter ->
-                            val plan = PracticePackagePlanner.plan(
-                                chapter.content,
-                                chapter.blanks,
-                                input.preset,
-                            )
-                            chapter.copy(
-                                qaDrafts = plan.qaDrafts,
-                                sentenceDrafts = plan.sentenceDrafts,
-                            )
-                        }
+                        val (chapters, usedFallback) = buildChapters(
+                            pages = geometry.pages,
+                            blanks = geometry.pageBlanks,
+                            groupName = groupName,
+                            preset = input.preset,
+                            pageMatches = geometry.pageMatches,
+                        )
+                        if (usedFallback) warnings += ImportWarning.NoChapterTitle
                         return DocumentParseReport(
                             pageCount = geometry.pages.size,
                             chapters = chapters,
@@ -70,6 +63,8 @@ object DocumentImportPlanner {
                             roles = input.roles,
                             groupName = groupName,
                             sourceName = sourceName,
+                            pageMatches = geometry.pageMatches,
+                            unmatchedAnswers = geometry.unmatchedAnswers,
                         )
                     }
                 }
@@ -97,17 +92,57 @@ object DocumentImportPlanner {
         val pageCount = fullPages.size
 
         if (input.blank == null) {
-            warnings += ImportWarning.FullOnly
-            val chapters = ChapterSplitter.split(fullPages, emptyList(), groupName).map { chapter ->
-                val localBlanks = localClozeBlanks(chapter.content)
-                val plan = PracticePackagePlanner.plan(chapter.content, localBlanks, input.preset)
-                val qa = plan.qaDrafts.ifEmpty { PromptQaExtractor.extract(chapter.content) }
-                chapter.copy(
-                    blanks = localBlanks,
-                    qaDrafts = qa,
-                    sentenceDrafts = plan.sentenceDrafts,
-                )
+            // 次路径：完整版 + 答案版。答案表按页序在完整版原文里定位；
+            // 找不到位置时仍可退回纯完整版的本地挖空，不阻塞导入。
+            if (input.answer != null) {
+                val answerKey = AnswerKeyParser.parse(input.answer.text)
+                if (answerKey.total > 0) {
+                    val located = AnswerKeyAligner.locate(fullPages, answerKey)
+                    if (located.pageBlanks.isNotEmpty()) {
+                        warnings += ImportWarning.AnswerLocated(
+                            matched = located.pageBlanks.size,
+                            expected = answerKey.total,
+                        )
+                        val rate = located.pageBlanks.size.toFloat() / answerKey.total
+                        if (rate < 0.7f) {
+                            warnings += ImportWarning.LowMatch((rate * 100).roundToInt())
+                        }
+                        val (chapters, usedFallback) = buildChapters(
+                            pages = located.pages,
+                            blanks = located.pageBlanks,
+                            groupName = groupName,
+                            preset = input.preset,
+                            pageMatches = located.pageMatches,
+                        )
+                        if (usedFallback) warnings += ImportWarning.NoChapterTitle
+                        return DocumentParseReport(
+                            pageCount = pageCount,
+                            chapters = chapters,
+                            totalBlanks = located.pageBlanks.size,
+                            expectedAnswers = answerKey.total,
+                            matchedAnswers = located.pageBlanks.size,
+                            warnings = warnings,
+                            roles = input.roles,
+                            groupName = groupName,
+                            sourceName = sourceName,
+                            pageMatches = located.pageMatches,
+                            unmatchedAnswers = located.unmatched,
+                        )
+                    }
+                } else {
+                    warnings += ImportWarning.AnswerUnparsed
+                }
             }
+            warnings += ImportWarning.FullOnly
+            val (chapters, usedFallback) = buildChapters(
+                pages = fullPages,
+                blanks = emptyList(),
+                groupName = groupName,
+                preset = input.preset,
+                pageMatches = emptyList(),
+                localCloze = true,
+            )
+            if (usedFallback) warnings += ImportWarning.NoChapterTitle
             return DocumentParseReport(
                 pageCount = pageCount,
                 chapters = chapters,
@@ -141,6 +176,8 @@ object DocumentImportPlanner {
         }
 
         val pageBlanks = mutableListOf<PageBlank>()
+        val pageMatches = mutableListOf<PageMatch>()
+        val unmatched = mutableListOf<UnmatchedAnswer>()
         var expectedTotal = 0
         var matchedTotal = 0
         var notSubsequencePages = 0
@@ -155,6 +192,10 @@ object DocumentImportPlanner {
             val reconciled = BlankReconciler.reconcile(fullPages[i], aligned.blanks, expected)
             pageBlanks += reconciled.blanks
             matchedTotal += reconciled.matchedAnswers
+            if (expected.isNotEmpty()) {
+                pageMatches += PageMatch(i, expected.size, reconciled.matchedAnswers)
+            }
+            reconciled.unmatchedAnswers.forEach { unmatched += UnmatchedAnswer(i, it) }
         }
         if (notSubsequencePages > 0) {
             warnings += ImportWarning.NotSubsequence(notSubsequencePages)
@@ -166,13 +207,14 @@ object DocumentImportPlanner {
             }
         }
 
-        val chapters = ChapterSplitter.split(fullPages, pageBlanks, groupName).map { chapter ->
-            val plan = PracticePackagePlanner.plan(chapter.content, chapter.blanks, input.preset)
-            chapter.copy(
-                qaDrafts = plan.qaDrafts,
-                sentenceDrafts = plan.sentenceDrafts,
-            )
-        }
+        val (chapters, usedFallback) = buildChapters(
+            pages = fullPages,
+            blanks = pageBlanks,
+            groupName = groupName,
+            preset = input.preset,
+            pageMatches = pageMatches,
+        )
+        if (usedFallback) warnings += ImportWarning.NoChapterTitle
         return DocumentParseReport(
             pageCount = pageCount,
             chapters = chapters,
@@ -183,7 +225,42 @@ object DocumentImportPlanner {
             roles = input.roles,
             groupName = groupName,
             sourceName = sourceName,
+            pageMatches = pageMatches,
+            unmatchedAnswers = unmatched.take(100),
         )
+    }
+
+    /**
+     * 切章 + 生成卡片，并把逐页匹配统计按章节页码范围归并到章节上。
+     * [localCloze] 为 true 时（纯完整版降级路径）用本地算法生成挖空。
+     */
+    private fun buildChapters(
+        pages: List<String>,
+        blanks: List<PageBlank>,
+        groupName: String,
+        preset: CardPreset,
+        pageMatches: List<PageMatch>,
+        localCloze: Boolean = false,
+    ): Pair<List<ChapterPlan>, Boolean> {
+        val split = ChapterSplitter.splitWithReport(pages, blanks, groupName)
+        val chapters = split.chapters.map { chapter ->
+            val chapterBlanks = if (localCloze) localClozeBlanks(chapter.content) else chapter.blanks
+            val plan = PracticePackagePlanner.plan(chapter.content, chapterBlanks, preset)
+            val qa = if (localCloze) {
+                plan.qaDrafts.ifEmpty { PromptQaExtractor.extract(chapter.content) }
+            } else {
+                plan.qaDrafts
+            }
+            val stats = pageMatches.filter { it.pageIndex in chapter.startPage..chapter.endPage }
+            chapter.copy(
+                blanks = chapterBlanks,
+                qaDrafts = qa,
+                sentenceDrafts = plan.sentenceDrafts,
+                expectedAnswers = stats.sumOf { it.expected },
+                matchedAnswers = stats.sumOf { it.matched },
+            )
+        }
+        return chapters to split.usedFallback
     }
 
     private fun emptyReport(

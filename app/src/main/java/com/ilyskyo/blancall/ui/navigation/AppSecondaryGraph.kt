@@ -334,6 +334,10 @@ internal fun androidx.navigation.NavGraphBuilder.appSecondaryDestinations(
                 type = NavType.LongType
                 defaultValue = -1L
             },
+            navArgument(AppRoutes.Args.GROUP_ID) {
+                type = NavType.LongType
+                defaultValue = -1L
+            },
             navArgument(AppRoutes.Args.FOCUS) {
                 type = NavType.StringType
                 defaultValue = ""
@@ -347,6 +351,7 @@ internal fun androidx.navigation.NavGraphBuilder.appSecondaryDestinations(
         val limit = backStackEntry.intArg(AppRoutes.Args.LIMIT, 0)
         val articleId = backStackEntry.longArg(AppRoutes.Args.ARTICLE_ID, -1L)
         val tagId = backStackEntry.longArg(AppRoutes.Args.TAG_ID, -1L)
+        val groupId = backStackEntry.longArg(AppRoutes.Args.GROUP_ID, -1L)
         val focusKey = backStackEntry.stringArg(AppRoutes.Args.FOCUS)
         RevealPageShell(backStackEntry.id) {
             HeroEntry(this) {
@@ -355,6 +360,7 @@ internal fun androidx.navigation.NavGraphBuilder.appSecondaryDestinations(
                     queueLimit = limit,
                     scopeArticleId = articleId,
                     scopeTagId = tagId,
+                    scopeGroupId = groupId,
                     focusKey = focusKey,
                 )
             }

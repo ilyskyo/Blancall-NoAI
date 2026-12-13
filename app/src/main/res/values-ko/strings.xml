@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">Blancall</string>
     <string name="nav_home">홈</string>
     <string name="nav_articles">내 글</string>
@@ -1848,6 +1848,7 @@
     <string name="tag_detail_articles">글</string>
     <string name="knowledge_card_scope_this_article">이 글만</string>
     <string name="knowledge_card_scope_this_tag">「%1$s」만</string>
+    <string name="knowledge_card_scope_this_group">그룹 「%1$s」만</string>
     <string name="knowledge_card_scope_empty">이 범위에 복습할 문장이 없습니다</string>
     <string name="practice_history_sources">출처 글</string>
     <string name="practice_history_no_sources">오래된 기록에는 출처 글이 없습니다</string>
@@ -1931,6 +1932,11 @@
     <string name="qa_dictation">문답 받아쓰기</string>
     <string name="qa_pick_title">받아쓰기할 카드 선택</string>
     <string name="qa_pick_article">이 글의 카드</string>
+    <string name="qa_pick_general">공용 문답 카드</string>
+    <string name="qa_general_manage">관리</string>
+    <string name="qa_general_hint">공용 카드는 특정 글에 속하지 않습니다. 어떤 글의 문답 받아쓰기에서든 직접 선택할 수 있습니다.</string>
+    <string name="qa_general_config_name">공용 문답 카드</string>
+    <string name="qa_completed_cards">완료한 카드: %1$d장</string>
     <string name="qa_pick_empty">이 글에는 아직 문답 카드가 없습니다</string>
     <string name="qa_progress">%1$d / %2$d번째 카드</string>
     <string name="qa_exit_title">문답 받아쓰기 종료</string>
@@ -2029,6 +2035,26 @@
     <string name="document_warning_not_subsequence">%1$d페이지에서 빈칸본이 전체본의 부분열이 아니어서 건너뛰었습니다</string>
     <string name="document_warning_low_match">정답 일치율 %1$d%%. 미리보기에서 확인하세요</string>
     <string name="document_warning_geometry">레이아웃에서 빈칸 %1$d개를 찾았고 답 %2$d/%3$d개를 연결했습니다. 장마다 빈칸을 확인하세요.</string>
+    <string name="document_warning_answer_located">전체 + 정답: 페이지 순서로 답 %1$d/%2$d개를 찾았습니다</string>
+    <string name="document_warning_no_chapter">장 제목을 찾지 못해 글자 수로 분할했습니다</string>
+    <string name="document_import_options">생성 내용</string>
+    <string name="document_import_opt_group">문서 그룹 만들기</string>
+    <string name="document_import_opt_split">장별로 나누기</string>
+    <string name="document_import_opt_cloze">빈칸 설정 생성</string>
+    <string name="document_import_opt_qa">문답 카드 생성</string>
+    <string name="document_import_opt_sentence">문장 카드 생성</string>
+    <string name="document_import_review_hint">"빈칸 + 정답"은 레이아웃 인식 결과입니다. 장마다 빈칸을 확인한 뒤 저장하세요.</string>
+    <string name="document_import_blank_review">이 장의 빈칸 확인 완료</string>
+    <string name="document_import_blank_reviewed">확인 완료</string>
+    <string name="document_import_blank_unreviewed">확인 필요</string>
+    <string name="document_import_low_confidence">낮은 신뢰도</string>
+    <string name="document_import_merge_next">다음 빈칸 합치기</string>
+    <string name="document_import_error_review">먼저 레이아웃 인식 빈칸을 장별로 확인하세요</string>
+    <string name="document_import_export_report">보고서 내보내기</string>
+    <string name="document_import_low_pages">일치율 낮은 페이지(70%% 미만)</string>
+    <string name="document_import_page_match">%1$d페이지: %2$d / %3$d</string>
+    <string name="document_import_unmatched">일치하지 않은 답(앞 10개)</string>
+    <string name="document_import_page_answer">%1$d페이지 · %2$s</string>
     <string name="document_groups_title">문서 그룹</string>
     <string name="document_groups_empty">아직 그룹이 없습니다. 문서 그룹 가져오기에서 PDF를 선택하면 자동 생성됩니다.</string>
     <string name="document_group_article_count">글: %1$d</string>
@@ -2038,6 +2064,14 @@
     <string name="document_group_filter_ungrouped">미분류</string>
     <string name="document_group_move_title">문서 그룹으로 이동</string>
     <string name="document_group_move_none">그룹에서 제거</string>
+    <string name="document_group_create">그룹 만들기</string>
+    <string name="document_group_name_hint">그룹 이름</string>
+    <string name="document_group_progress">시작 %1$d/%2$d</string>
+    <string name="document_group_due">복습 예정 %1$d</string>
+    <string name="document_group_avg_accuracy">평균 정답률 %1$d%%</string>
+    <string name="document_group_last_study">최근 학습 %1$s</string>
+    <string name="document_group_no_study">시작 안 함</string>
+    <string name="document_group_remove_confirm">%1$s은(는) 미분류로 돌아갑니다.</string>
     <string name="document_group_delete">그룹 삭제</string>
     <string name="document_group_delete_confirm">%1$s 그룹을 삭제할까요? 문서는 유지되고 그룹 지정만 해제됩니다.</string>
     <string name="document_group_rename_failed">이름이 중복되었거나 올바르지 않습니다</string>

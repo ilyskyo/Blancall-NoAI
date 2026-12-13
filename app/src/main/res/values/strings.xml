@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">Blancall</string>
     <string name="nav_home">首页</string>
     <string name="nav_articles">我的文章</string>
@@ -1855,6 +1855,7 @@
     <string name="tag_detail_articles">文章</string>
     <string name="knowledge_card_scope_this_article">只看本篇</string>
     <string name="knowledge_card_scope_this_tag">只看「%1$s」</string>
+    <string name="knowledge_card_scope_this_group">只看分组「%1$s」</string>
     <string name="knowledge_card_scope_empty">当前范围里没有可复习的句子</string>
     <string name="practice_history_sources">来源文章</string>
     <string name="practice_history_no_sources">旧记录没有来源文章</string>
@@ -1942,6 +1943,11 @@
     <string name="qa_dictation">问答默写</string>
     <string name="qa_pick_title">选择要默写的卡片</string>
     <string name="qa_pick_article">本文章问答卡片</string>
+    <string name="qa_pick_general">通用问答卡</string>
+    <string name="qa_general_manage">管理</string>
+    <string name="qa_general_hint">通用卡不属于任何文章，可在任意文章的问答默写中手动勾选。</string>
+    <string name="qa_general_config_name">通用问答卡</string>
+    <string name="qa_completed_cards">完成 %1$d 张卡</string>
     <string name="qa_pick_empty">本文章还没有问答卡片</string>
     <string name="qa_progress">第 %1$d / %2$d 张</string>
     <string name="qa_exit_title">退出问答默写</string>
@@ -2040,6 +2046,26 @@
     <string name="document_warning_not_subsequence">%1$d 页的挖空版不是完整版的子序列，已跳过；可能不是同一份资料或文本层差异过大</string>
     <string name="document_warning_low_match">答案匹配率 %1$d%%，建议在预览中确认</string>
     <string name="document_warning_geometry">版面识别到 %1$d 个空位，已匹配 %2$d/%3$d 条答案；请逐章核对空位是否准确</string>
+    <string name="document_warning_answer_located">完整版 + 答案版：按页序定位到 %1$d/%2$d 条答案</string>
+    <string name="document_warning_no_chapter">未找到章节标题，已按字数分块</string>
+    <string name="document_import_options">生成内容</string>
+    <string name="document_import_opt_group">创建文章组</string>
+    <string name="document_import_opt_split">按章节拆分</string>
+    <string name="document_import_opt_cloze">生成挖空配置</string>
+    <string name="document_import_opt_qa">生成问答卡</string>
+    <string name="document_import_opt_sentence">生成句子卡</string>
+    <string name="document_import_review_hint">「挖空版 + 答案版」为版面识别结果，请逐章点开核对空位后再写入。</string>
+    <string name="document_import_blank_review">已核对本章空位</string>
+    <string name="document_import_blank_reviewed">已核对</string>
+    <string name="document_import_blank_unreviewed">待核对</string>
+    <string name="document_import_low_confidence">低置信</string>
+    <string name="document_import_merge_next">合并下一空</string>
+    <string name="document_import_error_review">请先逐章核对几何识别出的空位</string>
+    <string name="document_import_export_report">导出报告</string>
+    <string name="document_import_low_pages">低匹配页（低于 70%%）</string>
+    <string name="document_import_page_match">第 %1$d 页：%2$d / %3$d</string>
+    <string name="document_import_unmatched">未匹配答案（最多显示前 10 条）</string>
+    <string name="document_import_page_answer">第 %1$d 页 · %2$s</string>
     <string name="document_groups_title">文章组</string>
     <string name="document_groups_empty">还没有文章组。用「文档组导入」选择 PDF 后会自动创建。</string>
     <string name="document_group_article_count">%1$d 篇</string>
@@ -2049,6 +2075,14 @@
     <string name="document_group_filter_ungrouped">未分组</string>
     <string name="document_group_move_title">移动到文章组</string>
     <string name="document_group_move_none">移出分组</string>
+    <string name="document_group_create">新建分组</string>
+    <string name="document_group_name_hint">分组名称</string>
+    <string name="document_group_progress">已开始 %1$d/%2$d</string>
+    <string name="document_group_due">到期 %1$d</string>
+    <string name="document_group_avg_accuracy">平均正确率 %1$d%%</string>
+    <string name="document_group_last_study">最近学习 %1$s</string>
+    <string name="document_group_no_study">尚未开始</string>
+    <string name="document_group_remove_confirm">「%1$s」将回到未分组。</string>
     <string name="document_group_delete">删除文章组</string>
     <string name="document_group_delete_confirm">删除「%1$s」？组内文章会保留，只解除分组。</string>
     <string name="document_group_rename_failed">名称重复或无效，重命名失败</string>

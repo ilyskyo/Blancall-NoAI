@@ -59,6 +59,35 @@ class DocumentImportPlannerTest {
     }
 
     @Test
+    fun `完整版加答案版按页序定位答案`() {
+        val fullPages = listOf(
+            "第1章 走近细胞\n细胞学说的建立者：施莱登、施旺。\n细胞是一个相对独立的单位。"
+        )
+        val answerPages = listOf(
+            """
+            第 1 页 共 2 项
+            1. 施莱登、施旺
+            2. 相对独立
+            """.trimIndent()
+        )
+        val report = DocumentImportPlanner.build(
+            DocumentImportPlanner.Input(
+                full = file(0, "完整版.pdf", fullPages),
+                blank = null,
+                answer = file(1, "答案版.pdf", answerPages),
+                groupName = "生物清单",
+                preset = CardPreset.STANDARD,
+            )
+        )
+        assertEquals(2, report.expectedAnswers)
+        assertEquals(2, report.matchedAnswers)
+        assertEquals(2, report.totalBlanks)
+        assertTrue(report.warnings.any { it is ImportWarning.AnswerLocated })
+        assertEquals(2, report.pageMatches.first().matched)
+        assertTrue(report.unmatchedAnswers.isEmpty())
+    }
+
+    @Test
     fun `只有完整版时生成本地挖空与规则问答`() {
         val content = "第1章 走近细胞\n细胞学说的建立者：施莱登、施旺。\n细胞是一个相对独立的单位。"
         val report = DocumentImportPlanner.build(
