@@ -176,6 +176,8 @@ fun QaDictationScreen(navController: NavController, articleIds: List<Long>) {
                 onDeselectAll = vm::deselectAll,
                 onStart = vm::start,
                 onManageGeneral = { showGeneralLibrary = true },
+                onResume = vm::resumeSession,
+                onDiscardSession = vm::discardSession,
             )
 
             QaDictationViewModel.Phase.PRACTICE -> QaPracticeContent(
@@ -240,6 +242,8 @@ private fun QaPickContent(
     onDeselectAll: () -> Unit,
     onStart: () -> Unit,
     onManageGeneral: () -> Unit,
+    onResume: () -> Unit,
+    onDiscardSession: () -> Unit,
 ) {
     val articleCards = state.items.filter { it.articleScoped }
     val generalCards = state.items.filterNot { it.articleScoped }
@@ -249,6 +253,14 @@ private fun QaPickContent(
             .padding(horizontal = 20.dp)
             .navigationBarsPadding(),
     ) {
+        state.resume?.let { info ->
+            QaResumeCard(
+                info = info,
+                onContinue = onResume,
+                onDiscard = onDiscardSession,
+            )
+            Spacer(Modifier.height(10.dp))
+        }
         if (state.articleTitle.isNotBlank()) {
             Text(
                 state.articleTitle,
@@ -341,6 +353,63 @@ private fun QaPickContent(
     }
 }
 
+/**
+ * 「上次练到一半」提示条：进程被杀（或中途退出）后，已提交的卡还在磁盘上。
+ *
+ * 放勾选页顶部而不是自动恢复：用户可能只是想重新挑卡，
+ * 自动跳进上次的队列会让人以为选卡界面坏了。
+ */
+@Composable
+private fun QaResumeCard(
+    info: QaDictationViewModel.ResumeInfo,
+    onContinue: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmoothRoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        // 默写页专注作答、无氛围背景：纯染色即可
+        backdrop = false
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(
+                stringResource(R.string.qa_resume_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.qa_resume_progress, info.done, info.total),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onContinue,
+                    modifier = Modifier.height(40.dp),
+                    shape = SmoothRoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.qa_resume_continue),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = onDiscard) {
+                    Text(
+                        stringResource(R.string.qa_resume_discard),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun QaSectionHeader(text: String) {
     Text(
@@ -430,6 +499,7 @@ private fun QaPracticeContent(
                     modifier = Modifier.fillMaxWidth(),
                     shape = SmoothRoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.surface,
+                    backdrop = false
                 ) {
                     Column(Modifier.fillMaxWidth().padding(18.dp)) {
                         Text(
@@ -663,8 +733,11 @@ private fun QaEmptyState(
             }
             Spacer(Modifier.height(8.dp))
         }
-        TextButton(onClick = onRetry) {
-            Text(stringResource(R.string.retry))
+        // 「重试」只在真正读盘失败时出现；没有卡片不是错误，别把它和「返回」并排堆成三行 CTA
+        if (failed) {
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.retry))
+            }
         }
         TextButton(onClick = onBack) {
             Text(stringResource(R.string.back))

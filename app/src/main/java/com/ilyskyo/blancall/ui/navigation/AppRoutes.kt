@@ -69,7 +69,7 @@ object AppRoutes {
         "knowledge_card_config_edit/{articleId}?configId={configId}"
     const val CUSTOM_CLOZE_LIST_PATTERN = "custom_cloze_list/{articleId}?pick={pick}"
     const val CUSTOM_CLOZE_EDIT_PATTERN =
-        "custom_cloze_edit/{articleId}?configId={configId}&pick={pick}"
+        "custom_cloze_edit/{articleId}?configId={configId}&pick={pick}&select={select}"
     const val QA_DICTATION_PATTERN = "qa_dictation/{articleId}"
     const val QA_DICTATION_GROUP_PATTERN = "qa_dictation_group/{articleIds}"
     const val PRACTICE_PATTERN = "practice/{articleId}?mode={mode}&resume={resume}" +
@@ -115,6 +115,7 @@ object AppRoutes {
         const val GROUP_ID = "groupId"
         const val CONFIG_ID = "configId"
         const val PICK = "pick"
+        const val SELECT = "select"
         const val ARTICLE_IDS = "articleIds"
         const val MODE = "mode"
         const val RESUME = "resume"
@@ -158,14 +159,22 @@ object AppRoutes {
     fun customClozeList(articleId: Long, pick: Boolean = false): String =
         if (pick) "custom_cloze_list/$articleId?pick=true" else "custom_cloze_list/$articleId"
 
+    /**
+     * [select] 是长按段落映射出的句子下标范围（含两端），进入编辑页时默认选中；
+     * 默认值不入串，已有调用生成的串保持逐字节不变。
+     */
     fun customClozeEdit(
         articleId: Long,
         configId: Long? = null,
         pick: Boolean = false,
+        select: IntRange? = null,
     ): String {
         val params = buildList {
             if (configId != null) add("configId=$configId")
             if (pick) add("pick=true")
+            if (select != null && select.first >= 0 && select.last >= select.first) {
+                add("select=${select.first}-${select.last}")
+            }
         }
         return if (params.isEmpty()) "custom_cloze_edit/$articleId"
         else "custom_cloze_edit/$articleId?" + params.joinToString("&")
@@ -361,7 +370,7 @@ object AppRoutes {
         "KNOWLEDGE_CARD_CONFIGS_PATTERN" to listOf(Args.ARTICLE_ID),
         "KNOWLEDGE_CARD_CONFIG_EDIT_PATTERN" to listOf(Args.ARTICLE_ID, Args.CONFIG_ID),
         "CUSTOM_CLOZE_LIST_PATTERN" to listOf(Args.ARTICLE_ID, Args.PICK),
-        "CUSTOM_CLOZE_EDIT_PATTERN" to listOf(Args.ARTICLE_ID, Args.CONFIG_ID, Args.PICK),
+        "CUSTOM_CLOZE_EDIT_PATTERN" to listOf(Args.ARTICLE_ID, Args.CONFIG_ID, Args.PICK, Args.SELECT),
         "QA_DICTATION_PATTERN" to listOf(Args.ARTICLE_ID),
         "QA_DICTATION_GROUP_PATTERN" to listOf(Args.ARTICLE_IDS),
         "PRACTICE_PATTERN" to listOf(

@@ -88,7 +88,9 @@ object CrossTextReview {
             }
         }
 
-        val content = ordered.joinToString("\n") { it.text }
+        // 句与句之间用空行连接：规范切句把单换行当软换行，若只用 \n 拼，
+        // 没有句末标点的短句会在混合内容里被重新粘成一句，sources 下标就全错位了。
+        val content = ordered.joinToString("\n\n") { it.text }
         val sources = ordered.map { SourceInfo(it.articleId, it.articleTitle, it.sentenceIndex) }
 
         return MixedContent(content, sources, articles.map { it.second })

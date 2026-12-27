@@ -50,10 +50,9 @@ fun GlassSwitch(
     val trackColor by animateColorAsState(
         targetValue = when {
             checked -> accent
-            // 必须比最亮的深色面（菜单/浮层 surfaceContainerHigh #3A3A3C）再亮一档：
-            // 同色时轨道与浮层融为一体，关态开关只剩一个悬空的白色圆点。
-            isDark -> Color(0xFF636366)
-            else -> Color(0xFFE3E3E8)
+            // 关态轨道取主题 surfaceContainerHighest：深色下 #48484A 比浮层 #3A3A3C 亮一档，
+            // 关态开关才不会只剩一个悬空圆点；浅色下 #E6E6EA 与旧硬编码值同观感。
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest
         },
         // 底色是**颜色**，按词表走 tween（原来是一条裸 `spring(stiffness = 900f)` ——
         // 弹簧对颜色没有物理意义，只会让它在终点附近再抖一下）

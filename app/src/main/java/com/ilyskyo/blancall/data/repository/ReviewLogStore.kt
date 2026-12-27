@@ -59,8 +59,8 @@ enum class ReviewSource(val wire: String) {
  */
 internal object ReviewLogStore {
 
-    /** 行格式版本；v2 新增 src/rid，读取侧兼容 v1。 */
-    const val FORMAT_VERSION = 2
+    /** 行格式版本；v2 新增 src/rid，v3 = 键切到规范句（2026-12-15）；读取侧兼容 v1/v2/v3。 */
+    const val FORMAT_VERSION = 3
 
     /** 日志文件名（filesDir 根） */
     const val FILE_NAME = "fsrs_reviews.jsonl"

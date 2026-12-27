@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Home
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -38,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 enum class AppIconKind {
     Logo, Add, Close, Edit, Inbox, Celebrate, ArrowForward, OpenInFull, Check,
     Home, Articles, Insights, MoreVert, SwapHoriz, TrackChanges, ViewAgenda, Pdf, Share, Library, ChevronRight,
+    /** 搜索（Material Outlined Search；顶栏、首页搜索栏、搜索页输入框共用这一枚） */
     SearchHint,
     /** 撤销 / 重做（编辑器顶栏用；AutoMirrored 保证 RTL 下箭头方向正确） */
     Undo, Redo,
@@ -63,8 +66,12 @@ enum class AppIconKind {
     Stylus,
     /** 标签（文章标签系统：设置入口 / 管理页） */
     Tag,
-    /** 文章组（多篇文章叠放；与素材库的开卷图标区分，避免入口混淆） */
+    /** 文章组（统一文件夹轮廓；与素材库的开卷图标区分，避免入口混淆） */
     ArticleGroup,
+    /** 导入（顶栏：箭头落入托盘，把内容收进来） */
+    Import,
+    /** 导出（顶栏：箭头自托盘升起，把内容送出去） */
+    Export,
     /** 筛选（句子卡片抽句范围按标签筛选） */
     Filter,
     /** 拖拽手柄（标签管理页拖动排序用） */
@@ -116,7 +123,6 @@ fun AppIcon(
         AppIconKind.Share -> Icons.Outlined.Share
         AppIconKind.Library -> Icons.Outlined.AutoStories
         AppIconKind.ChevronRight -> Icons.Outlined.ChevronRight
-        AppIconKind.SearchHint -> Icons.Outlined.Search
         AppIconKind.Undo -> Icons.AutoMirrored.Outlined.Undo
         AppIconKind.Redo -> Icons.AutoMirrored.Outlined.Redo
         AppIconKind.Tag -> Icons.AutoMirrored.Outlined.Label
@@ -128,28 +134,39 @@ fun AppIcon(
         AppIconKind.Logo -> null
         AppIconKind.Language -> null
         AppIconKind.ArticleGroup -> null
+        AppIconKind.SearchHint -> Icons.Outlined.Search
+        AppIconKind.Import -> null
+        AppIconKind.Export -> null
     }
     if (image != null) {
         Icon(imageVector = image, contentDescription = contentDescription, tint = tint, modifier = modifier)
-    } else when (kind) {
-        AppIconKind.Stylus -> StylusIcon(modifier = modifier, tint = tint)
-        AppIconKind.Language -> LanguageGlyph(modifier = modifier, tint = tint)
-        AppIconKind.ArticleGroup -> ArticleGroupIcon(modifier = modifier, tint = tint)
-        else -> BlancallLogoIcon(modifier = modifier, tint = tint)
+    } else {
+        // 自绘字形是裸 Canvas，不会自己产生无障碍语义；读屏名称必须显式挂在这一层
+        val glyphModifier = if (contentDescription != null) {
+            modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            modifier
+        }
+        when (kind) {
+            AppIconKind.Stylus -> StylusIcon(modifier = glyphModifier, tint = tint)
+            AppIconKind.Language -> LanguageGlyph(modifier = glyphModifier, tint = tint)
+            AppIconKind.ArticleGroup -> ArticleGroupIcon(modifier = glyphModifier, tint = tint)
+            AppIconKind.Import -> ImportGlyph(modifier = glyphModifier, tint = tint)
+            AppIconKind.Export -> ExportGlyph(modifier = glyphModifier, tint = tint)
+            else -> BlancallLogoIcon(modifier = glyphModifier, tint = tint)
+        }
     }
 }
 
 /**
- * 自绘「文章组」图标：两张叠放的文章页。
+ * 自绘「文章组」图标：一只带标签耳的文件夹。
  *
- * 为什么自绘：文章页顶栏的「文章组」入口此前借用 [AppIconKind.Library]（AutoStories 开卷），
- * 与底部导航「素材库」一模一样，用户容易把两个入口当成同一个功能。
- * 这里用「前页完整 + 后页从右上露出」的双页结构表达「多篇文章归为一组」，
- * 前页画三条正文横线，与单纯的「复制/两张白纸」区分开。
+ * 为什么从「两张叠放的文章页」改成文件夹：双页轮廓在 18dp 下与前页三条横线糊成一团，
+ * 第一眼会被读成「复制」（2026-12-16 实机截图复核）。文件夹是分组/归类的通用物象，
+ * 轮廓只有一条外框 + 左上标签耳，18dp 下仍能一眼认出。
  *
- * 视框 24×24 单位，按短边等比缩放并居中；描边 1.8 单位（18dp 下约 1.35dp），
- * 与 Material Outlined 图标同重。后页被前页遮住的部分留 0.4 单位断口，
- * 让两层纸张有清晰的前后关系。
+ * 视框 24×24 单位，按短边等比缩放并居中；描边 1.8 单位，与 [ImportGlyph] /
+ * [ExportGlyph] 同一笔重，也与 Material Outlined 图标同重。
  */
 @Composable
 fun ArticleGroupIcon(
@@ -168,54 +185,109 @@ fun ArticleGroupIcon(
             cap = StrokeCap.Round,
             join = StrokeJoin.Round
         )
-
-        // 后页：只画露出的左上一小段、顶边、右边与右下角；被前页压住处断开
         drawPath(
             Path().apply {
-                moveTo(x(9f), y(6.0f))
-                lineTo(x(9f), y(5.4f))
-                quadraticTo(x(9f), y(3f), x(11.4f), y(3f))
-                lineTo(x(18.6f), y(3f))
-                quadraticTo(x(21f), y(3f), x(21f), y(5.4f))
-                lineTo(x(21f), y(14.6f))
-                quadraticTo(x(21f), y(17f), x(18.6f), y(17f))
-                lineTo(x(16.3f), y(17f))
-            },
-            color = tint,
-            style = stroke
-        )
-
-        // 前页：完整的一篇文章（圆角矩形）
-        drawPath(
-            Path().apply {
-                moveTo(x(5.4f), y(7f))
-                lineTo(x(12.6f), y(7f))
-                quadraticTo(x(15f), y(7f), x(15f), y(9.4f))
-                lineTo(x(15f), y(18.6f))
-                quadraticTo(x(15f), y(21f), x(12.6f), y(21f))
-                lineTo(x(5.4f), y(21f))
-                quadraticTo(x(3f), y(21f), x(3f), y(18.6f))
-                lineTo(x(3f), y(9.4f))
-                quadraticTo(x(3f), y(7f), x(5.4f), y(7f))
+                moveTo(x(3.3f), y(8.4f))
+                cubicTo(x(3.3f), y(6.6f), x(4.6f), y(5.2f), x(6.4f), y(5.2f))
+                lineTo(x(9.1f), y(5.2f))
+                cubicTo(x(9.9f), y(5.2f), x(10.6f), y(5.5f), x(11.1f), y(6.1f))
+                lineTo(x(12.0f), y(7.2f))
+                lineTo(x(17.6f), y(7.2f))
+                cubicTo(x(19.2f), y(7.2f), x(20.7f), y(8.6f), x(20.7f), y(10.2f))
+                lineTo(x(20.7f), y(16.2f))
+                cubicTo(x(20.7f), y(18.0f), x(19.4f), y(19.2f), x(17.6f), y(19.2f))
+                lineTo(x(6.4f), y(19.2f))
+                cubicTo(x(4.6f), y(19.2f), x(3.3f), y(18.0f), x(3.3f), y(16.2f))
                 close()
             },
             color = tint,
             style = stroke
         )
+    }
+}
 
-        // 前页正文横线：第三条略短，示意段末
-        fun line(yy: Float, x2: Float) {
-            drawLine(
-                color = tint,
-                start = Offset(x(5.7f), y(yy)),
-                end = Offset(x(x2), y(yy)),
-                strokeWidth = stroke.width,
-                cap = StrokeCap.Round
-            )
-        }
-        line(11.3f, 12.3f)
-        line(14.3f, 12.3f)
-        line(17.3f, 10.2f)
+/** 托盘：导入/导出共用的开口收纳盒（圆底、开口朝上），保证两枚图标是一对。 */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.trayPath(
+    x: (Float) -> Float,
+    y: (Float) -> Float
+): Path = Path().apply {
+    moveTo(x(3.8f), y(14.2f))
+    lineTo(x(3.8f), y(17.2f))
+    cubicTo(x(3.8f), y(18.8f), x(5.0f), y(20.1f), x(6.6f), y(20.1f))
+    lineTo(x(17.4f), y(20.1f))
+    cubicTo(x(19.0f), y(20.1f), x(20.2f), y(18.8f), x(20.2f), y(17.2f))
+    lineTo(x(20.2f), y(14.2f))
+}
+
+/**
+ * 自绘「导入」：箭头向下落入托盘（把内容收进来）。
+ */
+@Composable
+fun ImportGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Canvas(modifier = modifier) {
+        val box = minOf(size.width, size.height)
+        val sc = box / 24f
+        val ox = (size.width - box) / 2f
+        val oy = (size.height - box) / 2f
+        fun x(v: Float) = ox + v * sc
+        // 光学居中（Apple HIG「非对称图标几何居中会偏低」/ IBM「把视觉重量最重处对到中心」）：
+        // 箭头向下落入托盘，重量压在下方，整枚字形在 24 单位画布里上移 0.5（约 2%，18dp 下约 0.38dp）。
+        // 只整体平移：箭头长度/形状、与托盘口间距与导出仍完全一致。
+        val dy = -0.5f
+        fun y(v: Float) = oy + (v + dy) * sc
+        val sw = 1.8f * sc
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(trayPath(::x, ::y), tint, style = stroke)
+        // 箭头纵向包络 3.4..15.4（中心 9.4）；与 ExportGlyph 关于 y=9.4 严格镜像，
+        // 长度 12.0、箭头高 4.2、半宽 3.9、伸入托盘口 1.2 全部一致。
+        drawLine(tint, Offset(x(12f), y(3.4f)), Offset(x(12f), y(13.0f)), sw, StrokeCap.Round)
+        drawPath(
+            Path().apply {
+                moveTo(x(8.1f), y(11.2f))
+                lineTo(x(12f), y(15.4f))
+                lineTo(x(15.9f), y(11.2f))
+            },
+            tint,
+            style = stroke
+        )
+    }
+}
+
+/**
+ * 自绘「导出」：箭头自托盘向上升起（把内容送出去），与 [ImportGlyph] 镜像成对。
+ */
+@Composable
+fun ExportGlyph(
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Canvas(modifier = modifier) {
+        val box = minOf(size.width, size.height)
+        val sc = box / 24f
+        val ox = (size.width - box) / 2f
+        val oy = (size.height - box) / 2f
+        fun x(v: Float) = ox + v * sc
+        // 与 ImportGlyph 相反方向的光学补偿：箭头朝上，视觉重量偏上，整枚字形下移 0.5。
+        // 几何形状仍关于 y=9.4 为 import 的严格镜像，差只差这 0.5 的内部留白。
+        val dy = 0.5f
+        fun y(v: Float) = oy + (v + dy) * sc
+        val sw = 1.8f * sc
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(trayPath(::x, ::y), tint, style = stroke)
+        // 与 ImportGlyph 关于 y=9.4 严格镜像：同一包络、同一箭头高与杆长
+        drawLine(tint, Offset(x(12f), y(5.8f)), Offset(x(12f), y(15.4f)), sw, StrokeCap.Round)
+        drawPath(
+            Path().apply {
+                moveTo(x(8.1f), y(7.6f))
+                lineTo(x(12f), y(3.4f))
+                lineTo(x(15.9f), y(7.6f))
+            },
+            tint,
+            style = stroke
+        )
     }
 }
 

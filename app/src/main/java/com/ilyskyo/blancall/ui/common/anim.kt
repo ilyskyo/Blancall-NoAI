@@ -39,9 +39,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -198,10 +203,41 @@ fun BlancallAlertDialog(
         notifyExitFinished?.invoke()
     }
 
+    // 毛玻璃卡片：与底部面板同一套跨窗口快照模糊（Dialog 是独立窗口，Compose blur 摸不到身后页面）。
+    // 对话框承载操作确认与关键说明，染色比底部面板更实（浅 0.84 / 深 0.86），保证正文对比。
+    val glassEnabled = containerColor == null
+    val dialogDark = isBlancallDark()
+    // 兜底底色直接取主题 surface（深色 #1C1C1E / 浅色白），不再写死 ARGB 字面量
+    val glassBase = if (dialogDark) MaterialTheme.colorScheme.surface else Color.White
+    val glassTint = glassBase.copy(
+        alpha = if (dialogDark) DIALOG_GLASS_TINT_DARK else DIALOG_GLASS_TINT_LIGHT
+    )
+    val backdrop = if (glassEnabled) rememberSnapshotBackdrop(DIALOG_GLASS_BLUR) else null
+    // 对话框内容色必须显式给：透明 Surface 的 contentColorFor 认不出容器色，会落回
+    // LocalContentColor（根组合默认黑）——深色下标题/正文就成黑字压深底（2026-12-19 真机实锤）。
+    val dialogContentColor = if (containerColor == null) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        contentColorFor(containerColor)
+            .takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.onSurface
+    }
+
     Dialog(onDismissRequest = { dismissRequested = true }, properties = properties ?: DialogProperties()) {
         // 窗口动画已经在主题层归零（Theme.Blancall.Dialog → windowAnimationStyle=@null）；
         // 这里再兜一次底，防止某些宿主上下文解析不到自家的 dialogTheme
         SuppressDialogWindowAnimation()
+        if (dialogDark) {
+            // 深色页面本身已是纯黑，Compose Dialog 默认 60% 调暗会把背后内容压成 0.4 倍亮度：
+            // 卡片从 #1C1C1E 掉到 #0B0B0C，几乎看不清底下是什么页面。M3 规范对话框遮罩为 32%，
+            // 这里只改深色（浅色保持原观感）。
+            val dialogView = LocalView.current
+            DisposableEffect(dialogView) {
+                runCatching {
+                    (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(DIALOG_SCRIM_DARK)
+                }
+                onDispose {}
+            }
+        }
         AnimatedVisibility(
             visible = contentVisible,
             // 位移=弹簧、alpha=tween（词表见 Motion / MotionFade）。
@@ -226,12 +262,13 @@ fun BlancallAlertDialog(
                 hasOpened = true
                 onDispose { exitPlayed = true }
             }
-            // 玻璃面板：默认半透明染色（深色暖黑 0.94 / 浅色白 0.95）+ 1dp 高光描边，
-            // 在 Dialog 的暗色 scrim 上呈现毛玻璃质感；显式传 containerColor 时保留调用方语义（如错误色）
-            val glassColor = if (isBlancallDark()) Color(0xF01C1C1E) else Color(0xF2FFFFFF)
+            // 玻璃面板：默认走「真·高斯模糊」毛玻璃（主窗口快照模糊 + 半透明染色 + 1dp 细描边）；
+            // 快照未就绪 / 失败时切片先画不透明兜底色（surface），阅读体验与旧实心面一致。
+            // 显式传 containerColor 时保留调用方语义（如错误色）并退回旧实心面。
             Surface(
                 shape = shape,
-                color = containerColor ?: glassColor,
+                color = containerColor ?: Color.Transparent,
+                contentColor = dialogContentColor,
                 tonalElevation = tonalElevation,
                 border = BorderStroke(
                     1.dp,
@@ -241,13 +278,38 @@ fun BlancallAlertDialog(
                     .widthIn(min = 280.dp, max = 560.dp)
                     .fillMaxWidth()
             ) {
+                Box {
+                    if (glassEnabled) {
+                        val slice = rememberBackdropSliceModifier(
+                            backdrop, glassBase, glassTint,
+                            // 深色下不放大背后饱和色块；否则蓝/红按钮模糊后在深色面板里发蓝发脏
+                            boostSaturation = if (dialogDark) 1.0f else 1.22f,
+                        )
+                        Box(Modifier.matchParentSize().clip(shape).then(slice))
+                    }
                 Column(modifier = Modifier.padding(24.dp)) {
                     if (title != null) {
-                        Box(modifier = Modifier.fillMaxWidth()) { title() }
+                        // M3 对话框层级：标题 titleLarge/SemiBold + onSurface，正文 bodyMedium +
+                        // onSurfaceVariant，动作 primary。旧版标题与正文同为 bodyLarge 16sp，
+                        // 确认框里分不出主次（真机截图实锤）。调用方显式传 style 仍可覆盖。
+                        CompositionLocalProvider(
+                            LocalTextStyle provides MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = dialogContentColor,
+                            )
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth()) { title() }
+                        }
                         Spacer(modifier = Modifier.height(16.dp))
                     }
                     if (text != null) {
-                        Box(modifier = Modifier.fillMaxWidth()) { text() }
+                        CompositionLocalProvider(
+                            LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth()) { text() }
+                        }
                         Spacer(modifier = Modifier.height(textBottomSpacing))
                     }
                     content?.let {
@@ -266,10 +328,25 @@ fun BlancallAlertDialog(
                         confirmButton()
                     }
                 }
+                }
             }
         }
     }
 }
+
+/**
+ * 居中对话框毛玻璃：16dp 模糊；浅色白 0.84 / 深色 #1C1C1E 0.93 染色。
+ *
+ * 深色上调到 0.93（Apple HIG regular material + 材質越实对比越好）：对话框是文字密集的
+ * 确认/说明面，0.86 时选中态蓝条、红色删除键会把面板染成发蓝的浑浊渐变（真机截图实锤）。
+ * 调研：Sawyer et al. 2020 — 遮罩 ≥30% 才显著有效、≤20% 是无效区；Apple HIG Materials
+ * — 带大量文字的 alert 用 regular material / 厚材质；M3 — 对话框容器 surfaceContainerHigh、
+ * 正文 onSurfaceVariant、32% scrim。
+ */
+private val DIALOG_GLASS_BLUR = 16.dp
+private const val DIALOG_GLASS_TINT_LIGHT = 0.84f
+private const val DIALOG_GLASS_TINT_DARK = 0.93f
+private const val DIALOG_SCRIM_DARK = 0.32f
 
 
 /**

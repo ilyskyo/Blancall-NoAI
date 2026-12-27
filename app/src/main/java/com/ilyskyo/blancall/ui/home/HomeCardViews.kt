@@ -34,19 +34,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
@@ -81,7 +76,7 @@ import com.ilyskyo.blancall.ui.common.TouchAnchor
 import com.ilyskyo.blancall.ui.common.rememberTouchAnchor
 import com.ilyskyo.blancall.ui.common.trackTouchAnchor
 import com.ilyskyo.blancall.ui.reader.updateArticleReaderPrefs
-import com.ilyskyo.blancall.ui.theme.AppPrefs
+import com.ilyskyo.blancall.ui.theme.Dimens
 import com.ilyskyo.blancall.ui.theme.Macaron
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import java.io.File
@@ -90,6 +85,12 @@ import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import com.ilyskyo.blancall.ui.theme.AppPrefs
 
 /**
  * 首页画布「卡片内容」层。
@@ -169,7 +170,7 @@ private val TALL_CARD_HEIGHT = 140.dp
 private val SHORT_CARD_HEIGHT = 140.dp
 
 /** 首页卡片统一圆角：编辑态描环按同一曲率绘制，内外圆角一致 */
-internal val HOME_CARD_SHAPE = SmoothRoundedCornerShape(20.dp)
+internal val HOME_CARD_SHAPE = SmoothRoundedCornerShape(Dimens.radiusCard)
 
 /**
  * 卡片尺寸度量：一次量好宽高，供各卡按「窄（1 列）/ 矮（1 行）/ 高（≥2 行）」三档自适应。
@@ -227,10 +228,6 @@ fun HomeCardContent(
     recentArticles: List<Article>,
     /** 最近文章日期格式化 */
     dateFormat: SimpleDateFormat,
-    /** 需要上报练习按钮位置的文章 id（= 宿主当前的 pendingPracticeArticleId；≤0 表示不上报） */
-    anchorArticleId: Long,
-    /** 练习按钮位置回调（供模式选择弹窗锚定） */
-    onAnchorMeasured: (articleId: Long, rect: Rect) -> Unit,
     /** 点「复习 / 开始练习」→ 宿主打开模式选择弹窗 */
     onPracticeArticle: (articleId: Long) -> Unit,
     /** 点「继续」→ 宿主按 mode 恢复练习 */
@@ -279,8 +276,6 @@ fun HomeCardContent(
                 overdueCount = dueOverdueCount,
                 dueTodayCount = dueTodayCount,
                 onOpenList = onOpenDueList,
-                anchorArticleId = anchorArticleId,
-                onAnchorMeasured = onAnchorMeasured,
                 onPracticeArticle = onPracticeArticle,
                 loading = !dataReady,
                 m = m,
@@ -300,8 +295,6 @@ fun HomeCardContent(
                 recentArticles = recentArticles,
                 tagsByArticle = tagsByArticle,
                 dateFormat = dateFormat,
-                anchorArticleId = anchorArticleId,
-                onAnchorMeasured = onAnchorMeasured,
                 onPracticeArticle = onPracticeArticle,
                 onOpenArticle = onOpenArticle,
                 onOpenTag = onOpenTag,
@@ -316,8 +309,6 @@ fun HomeCardContent(
                 article = remember(articles, card.refId) { articles.firstOrNull { it.id == card.refId } },
                 tagsByArticle = tagsByArticle,
                 dateFormat = dateFormat,
-                anchorArticleId = anchorArticleId,
-                onAnchorMeasured = onAnchorMeasured,
                 onPracticeArticle = onPracticeArticle,
                 onOpenArticle = onOpenArticle,
                 onOpenTag = onOpenTag,
@@ -390,8 +381,6 @@ private fun DueCard(
     overdueCount: Int,
     dueTodayCount: Int,
     onOpenList: () -> Unit,
-    anchorArticleId: Long,
-    onAnchorMeasured: (Long, Rect) -> Unit,
     onPracticeArticle: (Long) -> Unit,
     loading: Boolean = false,
     m: CardMetrics,
@@ -473,8 +462,7 @@ private fun DueCard(
                             article = dueArticles.first(),
                             isNew = dueArticles.first().id in newArticleIds,
                             accent = hue.accent,
-                            anchorArticleId = anchorArticleId,
-                            onAnchorMeasured = onAnchorMeasured,
+                            ink = hue.ink,
                             onPracticeArticle = onPracticeArticle,
                             m = m,
                             modifier = Modifier.fillMaxWidth(),
@@ -507,8 +495,7 @@ private fun DueCard(
                                 article = article,
                                 isNew = article.id in newArticleIds,
                                 accent = hue.accent,
-                                anchorArticleId = anchorArticleId,
-                                onAnchorMeasured = onAnchorMeasured,
+                                ink = hue.ink,
                                 onPracticeArticle = onPracticeArticle,
                                 m = m,
                                 modifier = Modifier.fillMaxWidth(),
@@ -527,8 +514,8 @@ private fun DueRow(
     article: Article,
     isNew: Boolean,
     accent: Color,
-    anchorArticleId: Long,
-    onAnchorMeasured: (Long, Rect) -> Unit,
+    /** 同族文字色：accent 只做圆点等装饰，写字必须用它（浅色下 accent 仅 1.6–2.1:1） */
+    ink: Color,
     onPracticeArticle: (Long) -> Unit,
     m: CardMetrics,
     modifier: Modifier = Modifier,
@@ -536,7 +523,6 @@ private fun DueRow(
     Row(
         modifier = modifier
             .pressClick { onPracticeArticle(article.id) }
-            .practiceAnchorModifier(article.id, anchorArticleId, onAnchorMeasured)
             .padding(vertical = if (m.short) 2.dp else if (m.compact) 3.dp else 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -573,7 +559,7 @@ private fun DueRow(
                 }
             ),
             style = MaterialTheme.typography.labelSmall,
-            color = accent,
+            color = ink,
             maxLines = 1,
             modifier = Modifier.padding(start = if (m.compact) 6.dp else 8.dp),
         )
@@ -662,6 +648,7 @@ private fun ContinueCard(
                             item = item,
                             art = art,
                             accent = hue.accent,
+                            ink = hue.ink,
                             onResumePractice = onResumePractice,
                             m = m,
                             modifier = Modifier.fillMaxWidth(),
@@ -691,6 +678,7 @@ private fun ContinueCard(
                                 item = item,
                                 art = art,
                                 accent = hue.accent,
+                                ink = hue.ink,
                                 onResumePractice = onResumePractice,
                                 m = m,
                                 modifier = Modifier.fillMaxWidth(),
@@ -709,6 +697,8 @@ private fun ContinueRow(
     item: ResumableItem,
     art: Article,
     accent: Color,
+    /** 同族文字色：accent 只做圆点等装饰，写字必须用它（浅色下 accent 仅 1.6–2.1:1） */
+    ink: Color,
     onResumePractice: (ResumableItem) -> Unit,
     m: CardMetrics,
     modifier: Modifier = Modifier,
@@ -758,7 +748,7 @@ private fun ContinueRow(
         Text(
             stringResource(com.ilyskyo.blancall.R.string.continue_action),
             style = MaterialTheme.typography.labelSmall,
-            color = accent,
+            color = ink,
             maxLines = 1,
             modifier = Modifier.padding(start = if (m.compact) 6.dp else 8.dp),
         )
@@ -774,8 +764,6 @@ private fun RecentCard(
     recentArticles: List<Article>,
     tagsByArticle: Map<Long, List<TagChipUi>>,
     dateFormat: SimpleDateFormat,
-    anchorArticleId: Long,
-    onAnchorMeasured: (Long, Rect) -> Unit,
     onPracticeArticle: (Long) -> Unit,
     onOpenArticle: (Article, TouchAnchor?) -> Unit,
     onViewAllArticles: () -> Unit,
@@ -920,11 +908,6 @@ private fun RecentCard(
                                     onClick = { anchor -> onOpenArticle(article, anchor) },
                                     onPractice = { onPracticeArticle(article.id) },
                                     onTagClick = onOpenTag,
-                                    practiceModifier = Modifier.practiceAnchorModifier(
-                                        articleId = article.id,
-                                        anchorArticleId = anchorArticleId,
-                                        onAnchorMeasured = onAnchorMeasured,
-                                    ),
                                 )
                             }
                             Spacer(Modifier.height(gap))
@@ -958,7 +941,6 @@ private fun RecentArticleRow(
     dense: Boolean,
     onClick: (TouchAnchor?) -> Unit,
     onPractice: () -> Unit,
-    practiceModifier: Modifier,
     onTagClick: ((Long) -> Unit)? = null,
     slim: Boolean = false,
 ) {
@@ -1038,7 +1020,7 @@ private fun RecentArticleRow(
                     maxLines = 1,
                 )
                 Spacer(Modifier.width(8.dp))
-                PracticeButton(compact = true, dense = true, onPractice = onPractice, modifier = practiceModifier)
+                PracticeButton(compact = true, dense = true, onPractice = onPractice)
             }
         }
 
@@ -1073,7 +1055,6 @@ private fun RecentArticleRow(
                     PracticeButton(
                         compact = true,
                         onPractice = onPractice,
-                        modifier = practiceModifier,
                     )
                 }
             } else {
@@ -1104,7 +1085,7 @@ private fun RecentArticleRow(
                         maxLines = 1,
                         modifier = Modifier.pressClick { onClick(anchor.value) },
                     )
-                    PracticeButton(compact = compact, onPractice = onPractice, modifier = practiceModifier)
+                    PracticeButton(compact = compact, onPractice = onPractice)
                 }
             }
         }
@@ -1155,8 +1136,6 @@ private fun ArticleCard(
     article: Article?,
     tagsByArticle: Map<Long, List<TagChipUi>>,
     dateFormat: SimpleDateFormat,
-    anchorArticleId: Long,
-    onAnchorMeasured: (Long, Rect) -> Unit,
     onPracticeArticle: (Long) -> Unit,
     onOpenArticle: (Article, TouchAnchor?) -> Unit,
     onOpenTag: (Long) -> Unit = {},
@@ -1221,11 +1200,6 @@ private fun ArticleCard(
                     onClick = { anchor -> onOpenArticle(article, anchor) },
                     onPractice = { onPracticeArticle(article.id) },
                     onTagClick = onOpenTag,
-                    practiceModifier = Modifier.practiceAnchorModifier(
-                        articleId = article.id,
-                        anchorArticleId = anchorArticleId,
-                        onAnchorMeasured = onAnchorMeasured,
-                    ),
                 )
             }
         }
@@ -1379,7 +1353,7 @@ private fun CustomConfigCardFrame(
                     detail ?: stringResource(com.ilyskyo.blancall.R.string.config_expired),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (detail == null) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                     },
@@ -1417,7 +1391,7 @@ private fun CustomConfigCardFrame(
                     Text(
                         stringResource(com.ilyskyo.blancall.R.string.config_expired),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1479,7 +1453,7 @@ private fun AddArticleCard(
                 Text(
                     stringResource(com.ilyskyo.blancall.R.string.import_action),
                     style = MaterialTheme.typography.labelSmall,
-                    color = hue.accent,
+                    color = hue.ink,
                     maxLines = 1,
                 )
             }
@@ -1633,7 +1607,7 @@ private fun StatsCard(
                                 style = MaterialTheme.typography.headlineMedium,
                                 // 字重红线：headline* 只能 SemiBold（设备楷体无 Bold 面会回退黑体）
                                 fontWeight = FontWeight.SemiBold,
-                                color = hue.accent,
+                                color = hue.ink,
                                 maxLines = 1,
                             )
                             Text(
@@ -1661,7 +1635,7 @@ private fun StatsCard(
                 Text(
                     stringResource(com.ilyskyo.blancall.R.string.view_details),
                     style = MaterialTheme.typography.labelSmall,
-                    color = hue.accent,
+                    color = hue.ink,
                     maxLines = 1,
                 )
             }
@@ -2205,28 +2179,6 @@ private fun emptyStateDrop(stageHeight: Dp, short: Boolean): Dp {
     val raw = stageHeight * EMPTY_STATE_DROP_RATIO
     return if (short) raw.coerceIn(0.5.dp, 2.dp) else raw.coerceIn(1.dp, 8.dp)
 }
-
-
-/**
- * 练习按钮位置上报修饰符：仅当该行/卡正是宿主当前 pending 的文章时挂上，
- * 与 HomeScreen 原有 `practiceModifier` 行为一致——弹窗据此锚定。
- */
-private fun Modifier.practiceAnchorModifier(
-    articleId: Long,
-    anchorArticleId: Long,
-    onAnchorMeasured: (Long, Rect) -> Unit,
-): Modifier =
-    if (articleId == anchorArticleId) {
-        onGloballyPositioned { coords ->
-            val pos = coords.positionInWindow()
-            onAnchorMeasured(
-                articleId,
-                Rect(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height),
-            )
-        }
-    } else {
-        this
-    }
 
 // ══════════════════════════════════════════════════════════════════
 // 自定义配置反查（只读；不改 store）

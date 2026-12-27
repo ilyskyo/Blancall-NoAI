@@ -69,6 +69,15 @@ public final class LiquidGlassimpl implements Impl {
     private long lastBlurUpdateTime = 0;
     private final Config config;
 
+    // Blancall 收录改动⑦：静态采样源模式。
+    // 上游 onPreDraw 每帧无条件 record()（把采样源整块重录进 RenderNode）→ 节点每帧变脏 →
+    // 带 RenderEffect（24px 模糊 + AGSL 折射）的图层每帧重跑。面板弹出动画期间窗口每帧绘制，
+    // 采样源（自绘光斑，内容不变）却被逐帧重录、逐帧重新模糊 → 120Hz 真机掉帧。
+    // 打开本开关后：只有显式 markSourceDirty() / 重绑 / 尺寸变化才重录，其余帧零重绘。
+    // 默认 false，未开启的调用点（底栏、页面玻璃条等采样真实页面内容的场景）行为完全不变。
+    private boolean sourceStatic = false;
+    private boolean recordDirty = true;
+
     public LiquidGlassimpl(View host, View target, Config config) {
         this.host = host;
         this.target = target;
@@ -98,13 +107,28 @@ public final class LiquidGlassimpl implements Impl {
     @Override
     public void onSizeChanged(int w, int h) {
         node.setPosition(0, 0, w, h);
+        recordDirty = true;
         record();
         applyRenderEffect();
     }
 
+    /** 静态采样源：采样内容不变时跳过逐帧重录（见字段说明）。 */
+    public void setSourceStatic(boolean value) {
+        this.sourceStatic = value;
+        if (!value) recordDirty = true;
+    }
+
+    /** 采样源内容变了（如光斑随主题换色）：让下一帧重新录一次。 */
+    public void invalidateSource() {
+        recordDirty = true;
+    }
+
     @Override
     public void onPreDraw() {
-        record();
+        // Blancall 改动⑦：静态模式下只有脏了才重录；非静态模式保持上游逐帧重录。
+        if (!sourceStatic || recordDirty) {
+            if (record()) recordDirty = false;
+        }
 
         float cornerRadius = config.CORNER_RADIUS_PX;
         float eccentricFactor = config.ECCENTRIC_FACTOR;
@@ -158,16 +182,17 @@ public final class LiquidGlassimpl implements Impl {
         }
     }
 
-    private void record() {
+    /** @return true 表示本次确实重录了节点（调用方据此清脏标记）。 */
+    private boolean record() {
         int w = target.getWidth(), h = target.getHeight();
-        if (w == 0 || h == 0) return;
+        if (w == 0 || h == 0) return false;
         // Blancall 收录改动⑥：不可见的玻璃不再重录采样源。
         // 上游在 onPreDraw 里无条件调本方法，而 onPreDraw 是窗口级监听、View 不可见也照跑，
         // 于是「淡出/关掉玻璃」的场合仍每帧把整屏采样源 draw 进 RenderNode 一遍（底栏两颗 =
         // 每帧两遍全屏）。Compose 侧只能把宿主置 INVISIBLE、不能移出组合树（detach 态 PreDraw
         // 会崩，见 BottomNavBar 注释），所以这里按可见性短路。
         // isShown() 沿父链取可见性：父级 LiquidGlassView 隐藏时这里就是 false。
-        if (!host.isShown()) return;
+        if (!host.isShown()) return false;
 
         Canvas rec = node.beginRecording(w, h);
         target.getLocationInWindow(tp);
@@ -175,6 +200,7 @@ public final class LiquidGlassimpl implements Impl {
         rec.translate(-(hp[0] - tp[0]), -(hp[1] - tp[1]));
         target.draw(rec);
         node.endRecording();
+        return true;
     }
 
     @Override

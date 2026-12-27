@@ -18,5 +18,10 @@ data class Article(
     // false=PDF/Word 等保持原文不动。阅读/背诵据此统一决定是否缩进。
     val autoIndent: Boolean = true,
     // 作者（选填）：导入时填写 / 详情页可改；列表、详情、搜索结果展示
-    val author: String = ""
-)
+    val author: String = "",
+    /** 表格文章的结构化数据（TableCodec 编码的 JSON）；空串 = 普通文本文章 */
+    val tableData: String = "",
+) {
+    /** 是否为表格文章（content 是表格单元格线性化后的正文） */
+    val isTable: Boolean get() = tableData.isNotBlank()
+}

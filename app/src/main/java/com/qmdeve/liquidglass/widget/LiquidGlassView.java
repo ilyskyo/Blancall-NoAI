@@ -64,6 +64,8 @@ public class LiquidGlassView extends ViewGroup {
     private boolean touchEffectEnabled = false;
     private Config config;
     private LiquidTracker liquidTracker;
+    // Blancall 收录改动⑦：静态采样源（见 LiquidGlassimpl.setSourceStatic）
+    private boolean sourceStatic = false;
 
     // Glow effect variables
     private Paint glowPaint;
@@ -180,6 +182,21 @@ public class LiquidGlassView extends ViewGroup {
         if (glass != null && source != null) {
             glass.init(source);
         }
+    }
+
+    /**
+     * Blancall 收录改动⑦：静态采样源模式。
+     * 采样内容不会变化（如自绘光斑画布）时打开，onPreDraw 不再每帧重录采样源 / 重跑 RenderEffect；
+     * 需要更新时由 [invalidateSource] 显式通知。默认关闭，行为与上游一致。
+     */
+    public void setSourceStatic(boolean value) {
+        this.sourceStatic = value;
+        if (glass != null) glass.setSourceStatic(value);
+    }
+
+    /** Blancall 收录改动⑦：采样源内容变化后调用，下一帧重录一次。 */
+    public void invalidateSource() {
+        if (glass != null) glass.invalidateSource();
     }
 
     /**
@@ -322,6 +339,23 @@ public class LiquidGlassView extends ViewGroup {
         if (w <= 0) w = Utils.getDeviceWidthPx(context);
         if (h <= 0) h = getResources().getDisplayMetrics().heightPixels;
 
+        // Blancall 收录改动⑧：值全部没变就不必 post。
+        // 原先每个 setter 都排一次 updateParameters（→ onPreDraw → 重建 RenderEffect 链），
+        // 一次 applyGlassThemeTint 连调 4 个 setter 就排 4 次，外层每次重组都要重跑一遍。
+        if (config.CORNER_RADIUS_PX == cornerRadius
+                && config.REFRACTION_HEIGHT == refractionHeight
+                && config.REFRACTION_OFFSET == refractionOffset
+                && config.BLUR_RADIUS == blurRadius
+                && config.WIDTH == w
+                && config.HEIGHT == h
+                && config.DISPERSION == dispersion
+                && config.TINT_ALPHA == tintAlpha
+                && config.TINT_COLOR_RED == tintColorRed
+                && config.TINT_COLOR_GREEN == tintColorGreen
+                && config.TINT_COLOR_BLUE == tintColorBlue) {
+            return;
+        }
+
         config.CORNER_RADIUS_PX = cornerRadius;
         config.REFRACTION_HEIGHT = refractionHeight;
         config.REFRACTION_OFFSET = refractionOffset;
@@ -395,6 +429,8 @@ public class LiquidGlassView extends ViewGroup {
         );
 
         glass = new LiquidGlass(getContext(), config);
+        // Blancall 收录改动⑦：新建的 LiquidGlass 继承静态采样源开关
+        glass.setSourceStatic(sourceStatic);
 
         LayoutParams lp = new LayoutParams(
                 LayoutParams.MATCH_PARENT,

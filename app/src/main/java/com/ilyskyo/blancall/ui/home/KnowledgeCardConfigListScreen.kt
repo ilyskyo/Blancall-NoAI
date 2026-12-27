@@ -63,6 +63,7 @@ import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
 import com.ilyskyo.blancall.ui.common.PressTier
@@ -252,7 +253,7 @@ fun KnowledgeCardConfigListScreen(
 
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(26.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
                 article == null -> Text(
                     stringResource(R.string.knowledge_card_config_article_missing),

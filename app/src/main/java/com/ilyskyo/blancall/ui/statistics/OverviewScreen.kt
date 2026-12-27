@@ -6,7 +6,6 @@ package com.ilyskyo.blancall.ui.statistics
 import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +19,7 @@ import com.ilyskyo.blancall.R
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.HapticTier
 import com.ilyskyo.blancall.ui.common.Motion
 import com.ilyskyo.blancall.ui.common.PullReleaseDirection
@@ -31,12 +31,8 @@ import com.ilyskyo.blancall.ui.common.pullReleaseTravel
 import com.ilyskyo.blancall.ui.common.rememberHaptic
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -85,7 +81,7 @@ import com.ilyskyo.blancall.ui.common.LocalIsLargeScreen
 import com.ilyskyo.blancall.ui.common.MistakeBar
 import com.ilyskyo.blancall.ui.common.StatItem
 import com.ilyskyo.blancall.ui.common.pressClick
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.theme.ReminderPrefs
 import kotlinx.coroutines.Job
@@ -93,6 +89,11 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 
 /**
  * 易错榜里的一篇。
@@ -216,7 +217,6 @@ fun OverviewScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     // 模式选择弹窗（即将遗忘 → 去练习）
     var showModePicker by remember { mutableStateOf(false) }
     var pendingPracticeArticleId by remember { mutableLongStateOf(0L) }
-    var practiceButtonRect by remember { mutableStateOf(Rect.Zero) }
 
     // ── 学习日历的时间维度 ──
     // 预设存 name 而不是枚举：rememberSaveable 的值要能进 Bundle，字符串最稳；
@@ -582,7 +582,7 @@ fun OverviewScreen(navController: NavController, onBack: (() -> Unit)? = null) {
             if (state == 2) {
                 // 读盘未完成：空表只是初值，不能显示「暂无练习数据」
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else if (state == 1) {
                 Column(
@@ -831,8 +831,6 @@ fun OverviewScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                         predictions = dueSoon,
                                         adaptiveIds = adaptiveIds,
                                         dueTotal = dueSoonAll.size,
-                                        anchorArticleId = pendingPracticeArticleId,
-                                        onPracticeButtonPlaced = { _, rect -> practiceButtonRect = rect },
                                         onPractice = { articleId ->
                                             // 先弹模式选择选项卡，选定后再进入练习；返回时仍回到本统计页
                                             pendingPracticeArticleId = articleId
@@ -1253,9 +1251,10 @@ fun OverviewScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     }
 
     // 模式选择弹窗：常驻组件，内部状态控制显隐，保证退场动画完整播放
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showModePicker,
-        anchorRect = practiceButtonRect.takeIf { it != Rect.Zero },
+        articleTitle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.title,
+        tableArticle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.isTable == true,
         onDismiss = { showModePicker = false },
         onModeSelected = { sel ->
             showModePicker = false

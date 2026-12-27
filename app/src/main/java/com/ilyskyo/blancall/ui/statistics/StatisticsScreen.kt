@@ -53,6 +53,9 @@ import com.ilyskyo.blancall.data.repository.ReviewLogStore
 import com.ilyskyo.blancall.data.repository.StatsRepository
 import com.ilyskyo.blancall.data.repository.ArticleStats
 import com.ilyskyo.blancall.ui.common.AmbientBackground
+import com.ilyskyo.blancall.ui.common.AppIconKind
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.animateListItem
 import androidx.compose.foundation.layout.Box
 import com.ilyskyo.blancall.ui.common.BackButton
@@ -529,28 +532,30 @@ fun StatisticsScreen(navController: NavController, articleId: Long) {
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             }
         } else if (records.isEmpty()) {
             item(key = "stats_history_empty") {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(com.ilyskyo.blancall.R.string.no_practice_history),
-                        modifier = Modifier.padding(24.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                GlassCard(modifier = Modifier.fillMaxWidth(), backdrop = false) {
+                    BlancallEmptyState(
+                        icon = AppIconKind.Insights,
+                        title = stringResource(com.ilyskyo.blancall.R.string.no_practice_history),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
                     )
                 }
             }
         } else if (filteredRecords.isEmpty()) {
             item(key = "stats_history_filtered_empty") {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(com.ilyskyo.blancall.R.string.no_records_in_mode),
-                        modifier = Modifier.padding(24.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                GlassCard(modifier = Modifier.fillMaxWidth(), backdrop = false) {
+                    BlancallEmptyState(
+                        icon = AppIconKind.Filter,
+                        title = stringResource(com.ilyskyo.blancall.R.string.no_records_in_mode),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
                     )
                 }
             }

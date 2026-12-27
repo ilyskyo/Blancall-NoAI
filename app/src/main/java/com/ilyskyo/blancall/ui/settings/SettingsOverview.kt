@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -477,11 +479,17 @@ internal fun SettingsCompactOverview(
     onOpenEntry: (SettingsEntry) -> Unit,
     /** 每个入口行的登场规格；null = 不参与「依次展开」（不是布局切换的那一次）。 */
     revealDelay: (SettingsEntry) -> SettingsReveal? = { null },
+    /**
+     * 提示卡当前高度（px）。切到完整布局时新树的入场位移要用它：提示卡还在一级概览里时，
+     * 搜索框位于提示卡下方；新树的搜索框从同一高度起步再随提示卡退场一起上移，
+     * 才不会在同一个画面里从下沿「瞬移」到顶部（2026-12-18）。
+     */
+    onHintHeight: (Int) -> Unit = {},
 ) {
     val versionName = rememberVersionName()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsLayoutHint(visible = hintVisible, onDismiss = onDismissHint)
+        SettingsLayoutHint(visible = hintVisible, onDismiss = onDismissHint, onHeightPx = onHintHeight)
         SettingsSearchField(query = query, onQueryChange = onQueryChange)
         if (query.isBlank()) {
             SettingsEntryIndexCard(
@@ -567,7 +575,11 @@ private fun rememberVersionName(): String {
  * switchLayout）。× 只是给「我不用这个手势」的人一条退路。
  */
 @Composable
-private fun SettingsLayoutHint(visible: Boolean, onDismiss: () -> Unit) {
+private fun SettingsLayoutHint(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onHeightPx: (Int) -> Unit = {},
+) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(MotionFade.alpha(MotionFade.enter)) +
@@ -577,7 +589,10 @@ private fun SettingsLayoutHint(visible: Boolean, onDismiss: () -> Unit) {
     ) {
         GlassCard(
             backdrop = false,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                // 量的是卡片的固有高度（expand/shrink 只动外层容器高度，卡片本身始终按终尺寸测量）
+                .onSizeChanged { onHeightPx(it.height) },
             shape = SmoothRoundedCornerShape(16.dp),
             // 8% 的强调色在浅色底上刚好是一层「提示」，压到深色底上会被吃掉：
             // 同一张卡在深色里要加倍才看得出边界（卡片本身还有 1dp 描边兜底）
@@ -719,12 +734,29 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit)
     ) {
         AppIcon(
             kind = AppIconKind.SearchHint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier
+                .size(18.dp)
+                // 外框居中不等于落墨对齐：放大镜的圆头在上、手柄只伸向右下，
+                // 墨迹重心比方框中心高约 0.8dp；一行汉字的墨迹重心又比行框低约 0.5dp。
+                // 往下补 1dp，图标与「搜索设置项」才落在同一条水平线上。
+                .offset(y = 1.dp),
             tint = if (focused) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            // 占位文案与输入框是同一只 Box 里的两个兄弟节点，共用这一个 CenterStart：
+            // 旧版把占位 Text 塞进 BasicTextField 的 decorationBox，和 inner() 一起在
+            // 输入框内部排版；一旦输入框因最小触控高度（48dp）比一行字更高，占位行
+            // 与图标就不在同一条中线上。移出来之后两者只由 Box 的垂直中心定位。
+            if (query.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_search_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -741,16 +773,6 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit)
                 // 键盘留着只会挡住半屏结果
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 interactionSource = interaction,
-                decorationBox = { inner ->
-                    if (query.isEmpty()) {
-                        Text(
-                            stringResource(R.string.settings_search_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    inner()
-                },
             )
         }
         if (query.isNotEmpty()) {

@@ -56,6 +56,8 @@ public class LiquidGlass extends FrameLayout {
     private ViewGroup target;
     private boolean listenerAdded = false;
     private final Config config;
+    // Blancall 收录改动⑦：静态采样源（见 LiquidGlassimpl.setSourceStatic）
+    private boolean sourceStatic = false;
 
     private static class PreDrawListener implements ViewTreeObserver.OnPreDrawListener {
         private final WeakReference<LiquidGlass> liquidGlassRef;
@@ -104,11 +106,30 @@ public class LiquidGlass extends FrameLayout {
         // Blancall：没有采样源就不要建 impl（impl 的构造与每帧回调都会直接解引用 target）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && target != null) {
             impl = new LiquidGlassimpl(this, target, config);
+            // Blancall 收录改动⑦：把静态采样源开关同步给新 impl
+            if (impl instanceof LiquidGlassimpl) {
+                ((LiquidGlassimpl) impl).setSourceStatic(sourceStatic);
+            }
             addPreDrawListener();
             requestLayout();
             invalidate();
         } else {
             removePreDrawListener();
+        }
+    }
+
+    /** Blancall 收录改动⑦：静态采样源开关（内容不变时跳过逐帧重录）。 */
+    public void setSourceStatic(boolean value) {
+        this.sourceStatic = value;
+        if (impl instanceof LiquidGlassimpl) {
+            ((LiquidGlassimpl) impl).setSourceStatic(value);
+        }
+    }
+
+    /** Blancall 收录改动⑦：采样源内容变化后调用，下一帧重录一次。 */
+    public void invalidateSource() {
+        if (impl instanceof LiquidGlassimpl) {
+            ((LiquidGlassimpl) impl).invalidateSource();
         }
     }
 

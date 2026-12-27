@@ -60,7 +60,8 @@ class FsrsPlanEnrollmentTest {
         val reopened = loaded(file)
         assertTrue("加入状态必须落盘", reopened.isInPlan(5L))
         assertEquals(1_000L, reopened.enrolledArticles()[5L])
-        assertTrue("落盘版本号应升到 3", file.readText().contains("\"version\":3"))
+        assertTrue("落盘版本号应升到 4（规范句键 schema 2）", file.readText().contains("\"version\":4"))
+        assertTrue(file.readText().contains("\"sentenceKeySchema\":2"))
     }
 
     @Test

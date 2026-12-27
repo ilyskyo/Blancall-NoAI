@@ -55,6 +55,7 @@ import com.ilyskyo.blancall.data.repository.ArticleRepository
 import androidx.navigation.NavController
 import com.ilyskyo.blancall.data.repository.CustomClozeStore
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
@@ -198,7 +199,7 @@ fun CustomClozeListScreen(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                        BlancallSpinner(size = 26.dp)
                     }
                     0 -> {
                         Text(stringResource(com.ilyskyo.blancall.R.string.article_missing_deleted),

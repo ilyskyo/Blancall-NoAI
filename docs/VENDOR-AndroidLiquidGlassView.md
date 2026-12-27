@@ -34,12 +34,12 @@ detach（冷启动首帧的组合顺序正好会造成），`customSource` 与 `
 | 文件 | 上游字节数 | 本项目改动 |
 | --- | --- | --- |
 | `com/qmdeve/liquidglass/Config.java` | 5169 | 无 |
-| `com/qmdeve/liquidglass/LiquidGlass.java` | 5536 | 改动 2 |
+| `com/qmdeve/liquidglass/LiquidGlass.java` | 5536 | 改动 2、7 |
 | `com/qmdeve/liquidglass/impl/Impl.java` | 1635 | 无 |
-| `com/qmdeve/liquidglass/impl/LiquidGlassimpl.java` | 10580 | 改动 3、4 |
+| `com/qmdeve/liquidglass/impl/LiquidGlassimpl.java` | 10580 | 改动 3、4、6、7 |
 | `com/qmdeve/liquidglass/util/LiquidTracker.java` | 6296 | 改动 5 |
 | `com/qmdeve/liquidglass/util/Utils.java` | 2649 | 无 |
-| `com/qmdeve/liquidglass/widget/LiquidGlassView.java` | 15208 | 改动 1 |
+| `com/qmdeve/liquidglass/widget/LiquidGlassView.java` | 15208 | 改动 1、7、8 |
 | `res/raw/liquidglass_effect.agsl` | 6471 | 无 |
 
 上游的 `core/src/main/AndroidManifest.xml` 只声明库自己的 namespace，收录进 app 模块后
@@ -64,6 +64,27 @@ detach（冷启动首帧的组合顺序正好会造成），`customSource` 与 `
 5. **`LiquidTracker`：`Math.clamp(...)` → 文件内自带的 `clamp(float, float, float)`**。
    `java.lang.Math.clamp` 是 Java 21 才有的，Android 静态库（本机 android-36.1 stubs 已核）不含，
    我们 `sourceCompatibility 17 / minSdk 26` 编不过。语义等价：`max(min, min(max, v))`。
+6. **`LiquidGlassimpl.record()：开头补 `if (!host.isShown()) return;`**。上游在窗口级
+   `onPreDraw` 里无条件重录采样源，而 `onPreDraw` 与 View 可见性无关 —— 于是「玻璃淡出到
+   alpha 0」或「设置里关掉液态玻璃」的场合，仍每帧把整屏采样源 `target.draw()` 进
+   RenderNode 一遍（底栏两颗、侧栏两颗、阅读模式两颗，各自一遍全屏）。Compose 侧不能把
+   `AndroidView` 移出组合树（detach 态 PreDraw 崩，见改动 1/2 的来由），只能置 INVISIBLE，
+   所以由这里按 `host.isShown()` 短路。`host` 是 `LiquidGlass` 自己（`LiquidGlass.init()`
+   传 `this`），`isShown()` 沿父链取可见性，父级 `LiquidGlassView` 隐藏时即为 false。
+   配套改动在 `ui/common/BottomNavBar.kt`：淡出播完再把宿主置 INVISIBLE，观感不变。
+7. **静态采样源模式（`setSourceStatic(boolean)` / `invalidateSource()`，默认关闭）**。
+   上游 `LiquidGlassimpl.onPreDraw()` 每帧无条件 `record()`：把采样源整块重录进 RenderNode，
+   节点每帧变脏，带 RenderEffect（模糊 + AGSL 折射）的图层随之每帧重跑。对「采样源是自绘
+   静态光斑」的弹窗（`LiquidGlassPopupBackdrop`）来说这是纯浪费——弹出动画期间窗口每帧绘，
+   面板却在每帧重新模糊一遍，120Hz 真机直接掉帧。打开开关后只有 `recordDirty` 时才重录
+   （重绑 / 尺寸变化 / 显式 `invalidateSource()`）；`onPreDraw` 仍保留参数变更检查与
+   `applyRenderEffect()`，主题换色照常生效。`record()` 改为返回 boolean（跳过录制时不写脏标记）。
+   未调用 `setSourceStatic(true)` 的调用点（底栏、页面玻璃条、阅读模式等采样真实页面内容的
+   场景）行为与上游逐字一致。
+8. **`LiquidGlassView.updateConfig()`：配置值全部没变时直接 return，不再 `glass.post(updateParameters)`**。
+   原先每个 setter 都排一次 `updateParameters → onPreDraw → applyRenderEffect`（重建
+   RenderEffect 链），一次 `applyGlassThemeTint` 连调 4 个 setter 就是 4 次；外层每次重组都会
+   重跑。值没变就跳过，语义等价（幂等 setter）。
 
 依赖侧：`app/build.gradle.kts` 去掉 `com.qmdeve.liquidglass:core:1.0.5`，补上
 `androidx.dynamicanimation:dynamicanimation:1.1.0`（`LiquidTracker` 的弹簧动画用）。
@@ -79,7 +100,7 @@ for f in Config.java LiquidGlass.java impl/Impl.java impl/LiquidGlassimpl.java \
   curl -sSL --ssl-no-revoke -o "drop/$f" "$B/java/com/qmdeve/liquidglass/$f"
 done
 curl -sSL --ssl-no-revoke -o drop/liquidglass_effect.agsl "$B/res/raw/liquidglass_effect.agsl"
-diff -ru drop app/src/main/java/com/qmdeve/liquidglass   # 期望只看到上面 5 条改动
+diff -ru drop app/src/main/java/com/qmdeve/liquidglass   # 期望只看到上面 6 条改动
 ```
 
 拿到 diff 后逐条把 `// Blancall：` 的改动重新贴回去，别整目录覆盖 ——

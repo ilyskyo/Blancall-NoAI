@@ -142,6 +142,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.ilyskyo.blancall.ui.common.rememberConfirmHaptic
 import kotlinx.coroutines.delay
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 
 /**
  * 语言名用固定字形渲染。
@@ -209,14 +210,25 @@ private const val SETTINGS_SWAP_LOCK_MS = 260L
 /** 回执停留 3.2s。它只是「刚才那一下是我干的」，不是要用户读的通知。 */
 private const val SETTINGS_RECEIPT_MS = 3200L
 
-/** 逐块展开的步长与封顶档数：12 组全按 30ms 递进要 360ms，比转场本身还长。 */
-private const val SETTINGS_REVEAL_STEP_MS = 30L
-private const val SETTINGS_REVEAL_MAX_STEP = 4
+/**
+ * 逐块展开的步长。
+ *
+ * 2026-12-18 由 30ms + 封顶 4 档（120ms）改为 24ms、不封顶：旧写法把第 5 组之后的
+ * **全部 11 个分区块**在同一帧（120ms）一起点亮，那一下要同时组合/测量十余个卡片，
+ * 掉帧到肉眼可见（紧凑→完整时的「掉帧卡顿」）；改成每块各自错开 24ms（> 60Hz 一帧
+ * 16.7ms，每帧最多只上一块），16 组最晚 360ms 开始、约 590ms 收尾。
+ */
+private const val SETTINGS_REVEAL_STEP_MS = 24L
 
-/** 逐块展开最晚结束的时刻：锁 260 + 最后一档 120 + 单块约 230，留一点余量后清标志。 */
-private const val SETTINGS_REVEAL_TOTAL_MS = 600L
+/** 逐块展开最晚结束的时刻：最后一档 360 + 单块约 230 + 余量后清标志。 */
+private const val SETTINGS_REVEAL_TOTAL_MS = 700L
 
-/** 分区块之间的间距（与 Column 的 spacedBy 同值；块内要保持同一节奏）。 */
+/**
+ * 分区块之间的**额外**间距（Column 的 spacedBy）。
+ *
+ * 每个 SettingsGroupBlock 尾部还有 8dp 内衬，实际块间节奏 = 12 + 8 = 20dp；
+ * 改这里之前先数一眼块尾内衬，别只改一半。
+ */
 private val SETTINGS_BLOCK_GAP = 12.dp
 
 /** 长按热区在标题文字左右各留的余量。 */
@@ -248,10 +260,14 @@ private val SETTINGS_ANCHOR_PAD = 12.dp
 private fun AnimatedContentTransitionScope<SettingsScreenKey>.settingsSwapTransition(
     edgePx: Int,
     fontScale: Float,
+    enterDropPx: Int = 0,
 ): ContentTransform {
     val toExpanded = !targetState.compact
     // 展开：新内容从上方落下来；收回：新内容从下方升上来
-    val enterOffset = if (toExpanded) -edgePx else edgePx
+    // enterDropPx > 0：紧凑态的一次性提示卡此刻还挂在搜索框上方（首次切到完整布局）。
+    // 新树不再从顶边上方 18dp 落下，而是从旧搜索框所在的高度起步，随提示卡退场一起
+    // 上移到位 —— 否则同一个搜索框会在交叉淡出里从卡片下方瞬间换到顶部（「向上一跳」）。
+    val enterOffset = if (toExpanded) (if (enterDropPx > 0) enterDropPx else -edgePx) else edgePx
     val enter = fadeIn(MotionFade.alpha(MotionFade.swapEnter)) +
         slideInVertically(Motion.swapSlide()) { enterOffset } +
         scaleIn(
@@ -587,10 +603,19 @@ fun SettingsScreen(navController: NavController) {
     // 转场锁：260ms 内再长按不改目标态。否则 AnimatedContent 会把中间态当成起点，
     // 三棵树同时在场 —— 不是崩，是糊。
     var swapLocked by remember { mutableStateOf(false) }
+    // 提示卡的「已看过」标记不能和切换同一帧写：退场中的紧凑树还在读 layoutHintSeen，
+    // 一翻面提示卡就在那棵还没淡完的旧树里塌高度（shrinkVertically），把旧树上的
+    // 搜索框一路顶上去 —— 2026-12-18「紧凑→完整时搜索框向上一跳」的来源。
+    // 等转场锁松开、旧树已离场之后再落盘；下次回到紧凑布局提示照常不再出现。
+    var markHintPending by remember { mutableStateOf(false) }
     LaunchedEffect(swapLocked) {
         if (swapLocked) {
             delay(SETTINGS_SWAP_LOCK_MS)
             swapLocked = false
+            if (markHintPending) {
+                markHintPending = false
+                AppPrefs.markSettingsLayoutHintSeen()
+            }
         }
     }
     // 回执：只有「刚切过」才存在，到点自己走。
@@ -614,6 +639,11 @@ fun SettingsScreen(navController: NavController) {
     // 两处 dp → px 的换算：锚点余量与标题换字的上移都要在 switchLayout / 标题区之前算好
     val anchorPadPx = with(LocalDensity.current) { SETTINGS_ANCHOR_PAD.roundToPx() }
     val titleRisePx = with(LocalDensity.current) { SETTINGS_TITLE_RISE.roundToPx() }
+    val blockGapPx = with(LocalDensity.current) { SETTINGS_BLOCK_GAP.roundToPx() }
+    // 概览一次性提示卡的高度（一级概览里它垫在搜索框上方）：首次紧凑→完整时用来把
+    // 新树的入场起点对齐到旧搜索框的位置，避免搜索框在转场里「向上一跳」。
+    var hintCardHeightPx by remember { mutableIntStateOf(0) }
+    var hintEnterDropPx by remember { mutableIntStateOf(0) }
 
     // 切换只改状态：转场交给下面那个 AnimatedContent（见 settingsSwapTransition）。
     // anchor 是调用方指定的落点入口（二级页长按 = 当前入口）；null 时按概览视口顶部那一行算。
@@ -623,18 +653,29 @@ fun SettingsScreen(navController: NavController) {
             // 非零滚动位置 —— 会的话，上方那几行一长高，视口里的内容就会被推着漂。
             val atTop = overviewScroll.value == 0
             overviewWasAtTop = if (atTop) 1 else 0
+            // 首次切到完整布局时提示卡还压着搜索框：新树从卡片下方起步（没有量到高度就退回默认位移）
+            hintEnterDropPx = if (!toCompact && !layoutHintSeen && hintCardHeightPx > 0) {
+                hintCardHeightPx + blockGapPx
+            } else {
+                0
+            }
             if (!toCompact) {
-                // 锚定：二级页长按 → 当前入口的第一组；概览里长按 → 视口顶端那一行（默认「外观」）。
-                // 概览整屏只有六个入口行，所以这里恒取第一行 —— 滚过的少数情况宁可回到顶部，
-                // 也不能让锚点随着展开动画一路往下漂。
+                // 锚定：二级页长按 → 当前入口的第一组；概览里长按 → 从顶部开始。
+                //
+                // 概览这一路**不能**沿用「第一组的 y」当锚点（2026-12-18）：完整布局顶部
+                // 加了搜索栏之后，外观分区的 y 里多出 52dp 搜索框 + 12dp 间距，锚点因此变成
+                // 52dp —— 切过去的第一帧就把搜索框滚出画面上沿，还让 anchorScrollAtSwitch
+                // 非 0、关掉了逐块展开。概览本身就在顶部，这里固定落 0；二级页仍按入口
+                // 第一组的高度锚定，保持从二级页返回原位的空间连续性。
                 val anchorGroup = anchorEntry?.groups?.firstOrNull()
-                    ?: SettingsEntry.entries.firstOrNull()?.groups?.firstOrNull()
-                anchorOrdinalAtSwitch = anchorGroup?.ordinal ?: 0
-                val targetY = anchorGroup?.let { sectionTops[it] }
-                if (targetY != null) {
-                    expandedAnchor = (targetY - anchorPadPx).coerceAtLeast(0)
-                    expandedGeneration++
+                anchorOrdinalAtSwitch = anchorGroup?.ordinal
+                    ?: SettingsEntry.entries.firstOrNull()?.groups?.firstOrNull()?.ordinal ?: 0
+                expandedAnchor = if (anchorGroup == null) {
+                    0
+                } else {
+                    sectionTops[anchorGroup]?.let { (it - anchorPadPx).coerceAtLeast(0) } ?: 0
                 }
+                expandedGeneration++
                 anchorScrollAtSwitch = expandedAnchor
             }
             // 回执记的是**切换前**的形态，浮层据此说明刚切到了哪一种布局
@@ -644,7 +685,8 @@ fun SettingsScreen(navController: NavController) {
             // 用户 2026-11-14：「长按过一次，再长按回来之后，这个提示就应该自动消失」。
             // 「学会了」的判据是**真的切换过**，不是点过 ×；所以标记写在这里，
             // 而不是只挂在 onDismissHint 上 —— 否则每次切回概览都要再看一遍同一句提示。
-            AppPrefs.markSettingsLayoutHintSeen()
+            // 写入时机延到转场结束（见 markHintPending）：切换当帧写会让退场中的紧凑树塌提示卡。
+            if (!layoutHintSeen) markHintPending = true
             revealPending = true
             swapLocked = true
         }
@@ -850,7 +892,7 @@ fun SettingsScreen(navController: NavController) {
         val fontScale = LocalDensity.current.fontScale
         AnimatedContent(
             targetState = SettingsScreenKey(compact = compactLayout, entryId = activeEntryId),
-            transitionSpec = { settingsSwapTransition(swapEdgePx, fontScale) },
+            transitionSpec = { settingsSwapTransition(swapEdgePx, fontScale, hintEnterDropPx) },
             label = "settingsLayout",
             modifier = Modifier.weight(1f)
         ) { key ->
@@ -890,8 +932,8 @@ fun SettingsScreen(navController: NavController) {
             val groupRevealDelay: (SettingsGroup) -> SettingsReveal? = { group ->
                 if (!animateThisTree) null
                 else SettingsReveal(
-                    delayMs = minOf(group.ordinal - anchorOrder, SETTINGS_REVEAL_MAX_STEP)
-                        .coerceAtLeast(0) * SETTINGS_REVEAL_STEP_MS,
+                    // 不封顶：每组都必须有自己的一帧（见 SETTINGS_REVEAL_STEP_MS 的注释）
+                    delayMs = (group.ordinal - anchorOrder).coerceAtLeast(0) * SETTINGS_REVEAL_STEP_MS,
                     grow = growThisTree,
                 )
             }
@@ -901,7 +943,7 @@ fun SettingsScreen(navController: NavController) {
             val entryRevealDelay: (SettingsEntry) -> SettingsReveal? = { entry ->
                 if (!animateThisTree) null
                 else SettingsReveal(
-                    delayMs = minOf(entry.ordinal, SETTINGS_REVEAL_MAX_STEP) * SETTINGS_REVEAL_STEP_MS,
+                    delayMs = entry.ordinal * SETTINGS_REVEAL_STEP_MS,
                     grow = growThisTree,
                 )
             }
@@ -933,6 +975,7 @@ fun SettingsScreen(navController: NavController) {
                             if (!swapLocked) activeEntryId = entry.name
                         },
                         revealDelay = entryRevealDelay,
+                        onHintHeight = { hintCardHeightPx = it },
                     )
                 }
 
@@ -2315,6 +2358,8 @@ fun SettingsScreen(navController: NavController) {
         visible = receiptVisible,
         modifier = Modifier
             .align(Alignment.BottomCenter)
+            // 回执要让人读得清：设置页滚动视口故意直达屏幕底，但瞬态回执不能被系统导航键压住
+            .navigationBarsPadding()
             .padding(horizontal = 4.dp, vertical = 12.dp),
         enter = fadeIn(MotionFade.alpha(MotionFade.enter)) +
             slideInVertically(Motion.itemSlide()) { it / 2 },
@@ -2322,17 +2367,29 @@ fun SettingsScreen(navController: NavController) {
             slideOutVertically(Motion.itemSlide()) { it / 2 },
         label = "settingsReceipt",
     ) {
+        // 深色下不能用 inverseSurface（浅米白浮条压在纯黑上太亮）：换成抬一档的深面 + 细描边。
+        val receiptDark = isBlancallDark()
+        val receiptShape = SmoothRoundedCornerShape(14.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(SmoothRoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.inverseSurface)
+                .clip(receiptShape)
+                .background(
+                    if (receiptDark) MaterialTheme.colorScheme.surfaceContainerHigh
+                    else MaterialTheme.colorScheme.inverseSurface
+                )
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (receiptDark) 0.5f else 0f),
+                    receiptShape
+                )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Text(
                 text = receiptText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+                color = if (receiptDark) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.inverseOnSurface,
                 maxLines = 2,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2353,6 +2410,7 @@ fun SettingsScreen(navController: NavController) {
             text = {
                 Column {
                     OutlinedTextField(
+                        colors = appOutlinedTextFieldColors(),
                         value = editText,
                         // 默认副标题 38 字 > 旧 30 字限制，编辑会被拦截；取消限制
                         onValueChange = { editText = it },

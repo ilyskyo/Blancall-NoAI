@@ -55,6 +55,7 @@ import com.ilyskyo.blancall.ui.common.Motion
 import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.theme.ReminderPrefs
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 import java.time.LocalDate
 
 /**
@@ -380,6 +381,7 @@ internal fun TodayPlanSettingsSheet(
             title = { Text(stringResource(R.string.custom_daily_goal_title)) },
             text = {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = customMinutesInput,
                     onValueChange = { input ->
                         customMinutesInput = input.filter { it.isDigit() }.take(4)
@@ -415,6 +417,7 @@ internal fun TodayPlanSettingsSheet(
             title = { Text(stringResource(R.string.custom_goal_title)) },
             text = {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = customGoalInput,
                     onValueChange = { input ->
                         customGoalInput = input.filter { it.isDigit() }.take(2)

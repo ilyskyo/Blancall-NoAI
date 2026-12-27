@@ -93,6 +93,9 @@ object BackupManager {
         // 主题 / 强调色 / 米黄底 / 玻璃染色 / 界面字体字号（AppearanceStore 镜像文件）：
         // 用户调了半天的外观，换机恢复不该回到出厂默认
         "appearance.json",
+        // 问答默写进行中的会话（QaSessionStore）：按前缀并入 SESSION 类目，
+        // 换机后打开同一篇文章仍能「接着练」
+        "qa_session.json",
     )
 
     /** 条目相对路径的最大层数（根文件 1 层、`ink/x` 2 层、`content_packs/<id>/<file>` 3 层）。 */
@@ -186,7 +189,7 @@ object BackupManager {
         ),
 
         /** 未完成的练习现场（练习到一半退出时的存档） */
-        SESSION("session", filePrefixes = listOf("practice_state_")),
+        SESSION("session", filePrefixes = listOf("practice_state_", "qa_session")),
 
         /** AI 对话历史（Pro 专属；含全文对话，体积大且属隐私，默认不勾） */
         AI("ai", dirNames = listOf("ai_history"), proOnly = true),

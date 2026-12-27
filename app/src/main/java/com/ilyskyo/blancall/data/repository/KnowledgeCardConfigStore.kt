@@ -10,6 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 「知识卡片」按文章保存的多套配置（knowledge_card_configs.json，version 1）。
@@ -77,8 +80,18 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
     private val lock = Any()
     private var loadFailed = false
 
+    /**
+     * 配置变更计数：每次成功写盘 +1。
+     *
+     * 首页据此判断「配置有没有在别的页面被我改过」——没变就不再每次回到首页都重读磁盘；
+     * 变了才重算每日卡。此前首页用 Lifecycle.ON_RESUME 无条件重读，切页回来必刷新一次。
+     */
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     companion object {
-        private const val CURRENT_VERSION = 1
+        /** 2：BUILTIN 键切到规范句（2026-12-15）；旧文件为 1。 */
+        private const val CURRENT_VERSION = 2
 
         /** 配置卡 id 段起点：按文章分配，避免不同文章的问答卡片互相撞 id */
         private const val CUSTOM_ID_BASE = 1_000_000_000_000L
@@ -355,6 +368,7 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
     // ── JSON ──────────────────────────────────────────────────────────────
 
     private fun readRoot(): JSONObject {
+        runCatching { SentenceSchemaMigration.ensureMigrated(file.parentFile!!) }
         val mainExists = file.isFile
         if (mainExists) {
             try {
@@ -394,12 +408,20 @@ class KnowledgeCardConfigStore private constructor(private val file: File) {
 
     private fun writeRoot(root: JSONObject) {
         if (loadFailed) throw IOException("store is read-only after a read failure")
+        if (SentenceSchemaMigration.isBlocked(file.parentFile)) {
+            throw IOException("store is read-only until sentence schema migration completes")
+        }
         root.put("version", CURRENT_VERSION)
+        root.put("sentenceKeySchema", SentenceSchemaMigration.CURRENT_SCHEMA)
         AtomicFiles.writeTextAtomic(file, root.toString())
+        _revision.value = _revision.value + 1L
     }
 
     private fun emptyRoot(): JSONObject =
-        JSONObject().put("version", CURRENT_VERSION).put("articles", JSONObject())
+        JSONObject()
+            .put("version", CURRENT_VERSION)
+            .put("sentenceKeySchema", SentenceSchemaMigration.CURRENT_SCHEMA)
+            .put("articles", JSONObject())
 
     private fun articlesOf(root: JSONObject): JSONObject =
         root.optJSONObject("articles") ?: JSONObject().also { root.put("articles", it) }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import com.ilyskyo.blancall.ui.theme.isBlancallDark
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,17 +34,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -54,12 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,7 +64,6 @@ import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
-import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.animateListItem
 import com.ilyskyo.blancall.ui.common.heroElement
@@ -86,7 +75,7 @@ import com.ilyskyo.blancall.ui.common.toChipUis
 import com.ilyskyo.blancall.ui.common.GLASS_ALPHA_DARK
 import com.ilyskyo.blancall.ui.common.GLASS_ALPHA_LIGHT
 import com.ilyskyo.blancall.ui.common.pressClick
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.tag.TagPickerSheet
 import com.ilyskyo.blancall.ui.viewmodel.ArticleViewModel
@@ -96,6 +85,17 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import com.ilyskyo.blancall.ui.common.GlassButton
 
 /**
  * 搜索页：在全部文章中检索【标题 / 作者 / 正文 / 标签 / 添加日期】。
@@ -147,7 +147,6 @@ fun SearchScreen(navController: NavController) {
     val sentenceHits = outcome.sentenceHits
 
     var pendingPracticeArticleId by remember { mutableLongStateOf(0L) }
-    var practiceButtonRect by remember { mutableStateOf(Rect.Zero) }
     var showModePicker by remember { mutableStateOf(false) }
     var tagTarget by remember { mutableStateOf<Article?>(null) }
 
@@ -223,24 +222,12 @@ fun SearchScreen(navController: NavController) {
                                         // 搜索框还聚焦时弹模式选择，键盘会盖住下半张选项卡
                                         focusManager.clearFocus()
                                         pendingPracticeArticleId = article.id
-                                        practiceButtonRect = Rect.Zero
                                         showModePicker = true
                                     },
                                     onTag = {
                                         focusManager.clearFocus()
                                         tagTarget = article
                                     },
-                                    practiceModifier = if (article.id == pendingPracticeArticleId) {
-                                        Modifier.onGloballyPositioned { coords ->
-                                            val pos = coords.positionInWindow()
-                                            practiceButtonRect = Rect(
-                                                pos.x,
-                                                pos.y,
-                                                pos.x + coords.size.width,
-                                                pos.y + coords.size.height,
-                                            )
-                                        }
-                                    } else Modifier,
                                 )
                             }
                         }
@@ -306,9 +293,10 @@ fun SearchScreen(navController: NavController) {
         }
     }
 
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showModePicker,
-        anchorRect = practiceButtonRect.takeIf { it != Rect.Zero },
+        articleTitle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.title,
+        tableArticle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.isTable == true,
         onDismiss = { showModePicker = false },
         onModeSelected = { selection ->
             showModePicker = false
@@ -428,7 +416,6 @@ private fun SearchResultCard(
     onTagClick: ((Long) -> Unit)? = null,
     onPractice: () -> Unit,
     onTag: () -> Unit,
-    practiceModifier: Modifier = Modifier,
 ) {
     val article = row.article
     val isDark = isBlancallDark()
@@ -490,12 +477,12 @@ private fun SearchResultCard(
                         append(addedOnLine)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
                 )
                 Text(
                     text = pluralStringResource(com.ilyskyo.blancall.R.plurals.char_count_short, article.content.length, article.content.length),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )
             }
             Spacer(Modifier.height(2.dp))
@@ -506,7 +493,7 @@ private fun SearchResultCard(
             ) {
                 TextButton(
                     onClick = onPractice,
-                    modifier = Modifier.height(30.dp).then(practiceModifier),
+                    modifier = Modifier.height(30.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
                 ) {
                     Text(
@@ -668,6 +655,8 @@ private fun SentenceHitCard(
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
+        // 搜索结果列表：逐条染色即可，不给每张卡起 GPU 模糊图层
+        backdrop = false
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(

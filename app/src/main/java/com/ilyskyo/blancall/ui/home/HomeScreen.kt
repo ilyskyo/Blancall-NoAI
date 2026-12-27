@@ -12,7 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Canvas
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -43,21 +42,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlin.math.abs
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -71,7 +65,6 @@ import com.ilyskyo.blancall.algorithm.DayBucket
 import com.ilyskyo.blancall.algorithm.ReviewTemplate
 import com.ilyskyo.blancall.algorithm.StudyCoach
 import com.ilyskyo.blancall.algorithm.TagOps
-import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.data.model.KnowledgeCardKind
 import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
@@ -105,7 +98,7 @@ import com.ilyskyo.blancall.ui.navigation.navigateToTab
 import com.ilyskyo.blancall.ui.reader.updateArticleReaderPrefs
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.theme.ReminderPrefs
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.viewmodel.ArticleViewModel
 import java.text.SimpleDateFormat
@@ -119,6 +112,13 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import com.ilyskyo.blancall.ui.common.TopBarTitle
 import com.ilyskyo.blancall.ui.common.rememberDataReady
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Path
+import kotlin.math.abs
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.ilyskyo.blancall.data.model.Article
 
 /** 首页"继续练习"卡片用：从 practice_state_*.json 解析出的未完成进度 */
 data class ResumableItem(
@@ -129,6 +129,34 @@ data class ResumableItem(
     val lastTime: Long
 )
 
+/**
+ * 首页进程内暖缓存（stale-while-revalidate 的「stale」那半）：
+ *
+ * 底部 tab 切换会销毁并重建 HomeScreen 组合，回到首页时所有 `remember` 归零、
+ * 所有首载门闩重新走一遍 —— 之前每次回来都会先闪一下加载态、再把标签/配置/每日卡/
+ * 未完成练习全部重读重算一遍。这里保存上次成功呈现的快照与就绪位：
+ * 回到首页先用缓存原样顶上（不闪、不从头加载），只有「输入真的变了」才在后台静默更新；
+ * 用户明确下拉刷新时再强制重读一遍。
+ *
+ * 数据变更的主通道仍是各 Store 的 StateFlow（文章/记录/FSRS/标签都会自动推到 UI）；
+ * 缓存只兜住「切页重建时丢失的本地状态」与「非反应式磁盘读取」。
+ */
+private object HomeWarmCache {
+    @Volatile var articlesReady = false
+    @Volatile var recordsReady = false
+    @Volatile var fsrsReady = false
+    @Volatile var tagsPrimed = false
+    @Volatile var configsLoaded = false
+    @Volatile var configsRevision = Long.MIN_VALUE
+    var configs: Map<Long, KnowledgeCardConfigStore.Config> = emptyMap()
+    @Volatile var knowledgeProbeDone = false
+    @Volatile var knowledgeSignature: Int? = null
+    var knowledgeCardUi: KnowledgeCardDailyUi? = null
+    @Volatile var resumablesScanDone = false
+    var resumables: List<StudyCoach.InProgressPractice> = emptyList()
+    @Volatile var lastRefreshAt = 0L
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -138,20 +166,24 @@ fun HomeScreen(
     val articles by articleViewModel.articles.collectAsState()
     // 文章库异步读盘：就绪前 articles 恒为空，不能把它当成真实空态（否则冷启动
     // 会闪「没有文章/没有句子」，句子卡还会把用户送到导入页）。
-    var articlesReady by remember { mutableStateOf(false) }
+    // 暖回来先沿用上次的就绪位，不把「已加载好的首页」重新当成首载
+    var articlesReady by remember { mutableStateOf(HomeWarmCache.articlesReady) }
     LaunchedEffect(Unit) {
         articleViewModel.awaitLoaded()
         articlesReady = true
+        HomeWarmCache.articlesReady = true
     }
     val context = LocalContext.current
     val recordRepo = remember { RecordRepository.getInstance(context.filesDir.resolve("records.json").absolutePath) }
     val allRecords by recordRepo.records.collectAsState()
     // 记录库异步读盘：首帧空表只是初值，首页统计 / 今日计划不能据此显示「暂无 / 0」
-    val recordsReady = rememberDataReady(
+    val recordsReadyBase = rememberDataReady(
         load = { recordRepo.awaitLoaded() },
         hasStoredData = { recordRepo.records.value.isNotEmpty() },
         hasObservedData = { allRecords.isNotEmpty() },
     )
+    val recordsReady = recordsReadyBase || HomeWarmCache.recordsReady
+    LaunchedEffect(recordsReadyBase) { if (recordsReadyBase) HomeWarmCache.recordsReady = true }
     val dateFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
 
     // 「添加卡片」底部面板状态外提：与阅读设置面板同款写法，
@@ -166,6 +198,8 @@ fun HomeScreen(
 
     // ── 首页滚动手势（无顶栏）：下拉揭示品牌区 ──
     val homeScrollState = rememberScrollState()
+    // 下拉刷新脉冲：只在「拉到位后松手」时 +1；所有非反应式数据源以它为 key 强制重读
+    var refreshNonce by remember { mutableIntStateOf(0) }
     // 双指 = 滚动页面：这里维护「全屏当前按下的手指数」，供 HomeCardCanvas 的卡片手势读取。
     // Compose 的指针事件只派发给该指针命中的节点链 —— 第二根手指若落在另一张卡上，
     // 正在被按住的那张卡根本收不到它，只有宿主在祖先节点上统一统计才能保证「双指绝不拖卡」。
@@ -187,12 +221,22 @@ fun HomeScreen(
     // 变化时才重建，直接捕获会让设置里改「触感强度」对下拉到位回执不生效。
     val homePullHaptic by rememberUpdatedState(rememberHaptic(HapticTier.Threshold))
 
-    /** 松手立即回弹复位（跟手结束就缩回去）。多处触发点统一入口。 */
+    /**
+     * 松手立即回弹复位（跟手结束就缩回去）。多处触发点统一入口。
+     *
+     * 拉到位（与到位触感同一条线）后松手 = 一次下拉刷新：只重读数据，不新增任何指示器或动效，
+     * 回弹动画与外观保持原样。
+     */
     fun settleHomePull() {
         if (homePullOffset.value <= 0.5f) return
         if (!homePullSettling.compareAndSet(false, true)) return
+        val pulledEnough = shouldTriggerHomeRefresh(homePullOffset.value / homePullMaxPx)
         homePullScope.launch {
             try {
+                if (pulledEnough) {
+                    refreshNonce++
+                    HomeWarmCache.lastRefreshAt = System.currentTimeMillis()
+                }
                 homePullOffset.animateTo(0f, Motion.pullRecoil())
             } finally {
                 // ⚠️ 必须 finally：回弹动画被新的拖动 snapTo/复位抢占时 animateTo 会抛
@@ -302,7 +346,8 @@ fun HomeScreen(
     // 做完一次**新**练习才弹（无卡片时）。两重保障避免误弹：
     //  ① 基线持久化到 AppPrefs（跨进程）——冷启动后 remember/进程内单例都会重置；
     //  ② 先 awaitLoaded() 再比对——记录是异步读盘的，先见空列表再变真实值，直接比对会把历史练习当成「刚做完」。
-    LaunchedEffect(Unit) {
+    LaunchedEffect(recordsReady, allRecords.size) {
+        if (!recordsReady) return@LaunchedEffect
         recordRepo.awaitLoaded()
         val practices = recordRepo.records.value.size
         val baseline = AppPrefs.statsPopupBaseline()
@@ -313,7 +358,7 @@ fun HomeScreen(
         ) {
             showStatsPopup = true
         }
-        AppPrefs.setStatsPopupBaseline(practices)
+        if (baseline != practices) AppPrefs.setStatsPopupBaseline(practices)
     }
     // 已有「学习数据」卡片（信息已在首页常驻）/ 进入编辑态：收起弹窗
     // （编辑态收起还为了避免与悬浮「完成」按钮叠在一起）
@@ -342,7 +387,16 @@ fun HomeScreen(
     // （设置/搜索/句子卡都会自行 priming，首页原先漏了这一步）。
     // 只读一次：这里原本并排写了两条同样的 LaunchedEffect，第二次读盘的结果发布时
     // 会让 chipTagsByArticle 整张表重建、首页跟着重组一遍。
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { tagStore.snapshot() } }
+    LaunchedEffect(Unit) {
+        if (HomeWarmCache.tagsPrimed) return@LaunchedEffect
+        withContext(Dispatchers.IO) { tagStore.snapshot() }
+        HomeWarmCache.tagsPrimed = true
+    }
+    // 仅下拉刷新时重读标签；平时标签改动经 TagStore.data StateFlow 自动推到首页
+    LaunchedEffect(refreshNonce) {
+        if (refreshNonce == 0) return@LaunchedEffect
+        withContext(Dispatchers.IO) { tagStore.snapshot() }
+    }
     val chipTagsByArticle = remember(tagData) {
         TagOps.tagsByArticle(tagData).mapValues { (_, list) -> list.toChipUis() }
     }
@@ -369,7 +423,7 @@ fun HomeScreen(
         stringResource(com.ilyskyo.blancall.R.string.today_plan_empty_paused, articles.size)
     } else null
     val fsrsRevision by fsrsStore.revision.collectAsState()
-    var fsrsReady by remember { mutableStateOf(false) }
+    var fsrsReady by remember { mutableStateOf(HomeWarmCache.fsrsReady) }
     LaunchedEffect(fsrsRevision) {
         fsrsStore.awaitLoaded()
         fsrsStates = fsrsStore.allStates()
@@ -377,6 +431,7 @@ fun HomeScreen(
         sentenceStates = fsrsStore.allSentenceStates()
         fsrsEnrolled = fsrsStore.enrolledArticles()
         fsrsReady = true
+        HomeWarmCache.fsrsReady = true
     }
 
     // ── 今日计划：唯一判定来自 StudyCoach.Snapshot，本页只取数与执行 ──
@@ -402,44 +457,61 @@ fun HomeScreen(
     val knowledgeCardConfigStore = remember { KnowledgeCardConfigStore.getInstance(context.filesDir) }
     // 每篇文章的「当前配置」：有配置的文章只从配置抽卡，必须与卡片页用同一份数据，
     // 否则首页会抽出卡组里不存在的卡（或干脆抽不到卡）。
-    var knowledgeCardConfigs by remember {
-        mutableStateOf<Map<Long, KnowledgeCardConfigStore.Config>>(emptyMap())
-    }
-    var knowledgeCardConfigsLoaded by remember { mutableStateOf(false) }
-    var configRevision by remember { mutableIntStateOf(0) }
-    // 从配置管理页/其它页面返回时重读：配置改了，每日卡必须跟着重新对齐。
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) configRevision++
+    // 暖回来先用上次的配置快照；只有配置真的被改过（Store 写盘修订号变化）或用户下拉刷新才重读磁盘。
+    // 旧实现挂 ON_RESUME 每次回到首页都 ++ 并重读，切任何一页回来都多一次磁盘读与重算。
+    var knowledgeCardConfigs by remember { mutableStateOf(HomeWarmCache.configs) }
+    var knowledgeCardConfigsLoaded by remember { mutableStateOf(HomeWarmCache.configsLoaded) }
+    val configStoreRevision by knowledgeCardConfigStore.revision.collectAsState()
+    var loadedConfigRevision by remember { mutableStateOf(HomeWarmCache.configsRevision) }
+    LaunchedEffect(configStoreRevision, refreshNonce) {
+        if (knowledgeCardConfigsLoaded && loadedConfigRevision == configStoreRevision && refreshNonce == 0) {
+            return@LaunchedEffect
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(configRevision) {
-        knowledgeCardConfigs = withContext(Dispatchers.IO) {
-            knowledgeCardConfigStore.selectedConfigs()
-        }
+        val loaded = withContext(Dispatchers.IO) { knowledgeCardConfigStore.selectedConfigs() }
+        knowledgeCardConfigs = loaded
         knowledgeCardConfigsLoaded = true
+        loadedConfigRevision = configStoreRevision
+        HomeWarmCache.configs = loaded
+        HomeWarmCache.configsLoaded = true
+        HomeWarmCache.configsRevision = configStoreRevision
     }
     val knowledgeCardConfigsView = remember(knowledgeCardConfigs) {
         KnowledgeCardSession.configsOf(knowledgeCardConfigs)
     }
     val preferredCardKind by AppPrefs.knowledgeCardKindFlow.collectAsState()
-    var knowledgeCardProbeDone by remember { mutableStateOf(false) }
-    val knowledgeCardUi by produceState<KnowledgeCardDailyUi?>(
-        null, articles, fsrsStates, pausedArticleIds, planDate, articlesReady,
-        knowledgeCardConfigsView, knowledgeCardConfigsLoaded, preferredCardKind,
+    var knowledgeCardProbeDone by remember { mutableStateOf(HomeWarmCache.knowledgeProbeDone) }
+    var knowledgeCardUi by remember { mutableStateOf(HomeWarmCache.knowledgeCardUi) }
+    // 输入指纹：回到首页时若指纹没变（没练、没改配置、没跨天、没下拉刷新），直接复用缓存结果，不重读盘
+    val knowledgeSignature = remember(
+        articles, fsrsStates, pausedArticleIds, planDate, articlesReady,
+        knowledgeCardConfigs, knowledgeCardConfigsLoaded, preferredCardKind,
     ) {
-        if (!knowledgeCardConfigsLoaded) return@produceState
+        arrayOf<Any?>(
+            articles, fsrsStates, pausedArticleIds, planDate, articlesReady,
+            knowledgeCardConfigs, knowledgeCardConfigsLoaded, preferredCardKind,
+        ).contentHashCode()
+    }
+    LaunchedEffect(knowledgeSignature, refreshNonce) {
+        if (!knowledgeCardConfigsLoaded) return@LaunchedEffect
+        // refreshNonce 只在用户下拉刷新时非 0：那一次强制重算；之后回到首页仍是同一指纹，直接复用缓存
+        if (refreshNonce == 0 && HomeWarmCache.knowledgeProbeDone &&
+            HomeWarmCache.knowledgeSignature == knowledgeSignature
+        ) {
+            return@LaunchedEffect
+        }
         if (articles.isEmpty()) {
-            value = null
+            knowledgeCardUi = null
             // 空库也要等文章库读盘完成，才算「今天真的没有卡片」
-            if (articlesReady) knowledgeCardProbeDone = true
-            return@produceState
+            if (articlesReady) {
+                knowledgeCardProbeDone = true
+                HomeWarmCache.knowledgeProbeDone = true
+                HomeWarmCache.knowledgeCardUi = null
+                HomeWarmCache.knowledgeSignature = knowledgeSignature
+            }
+            return@LaunchedEffect
         }
         fsrsStore.awaitLoaded()
-        value = withContext(Dispatchers.IO) {
+        val computed = withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val states = fsrsStore.allSentenceStates()
             // 每日卡与到期数共用同一个取数入口：首页与桌面组件不再各算一套。
@@ -467,19 +539,30 @@ fun HomeScreen(
                 question = snapshot.question,
             )
         }
+        knowledgeCardUi = computed
         knowledgeCardProbeDone = true
+        HomeWarmCache.knowledgeProbeDone = true
+        HomeWarmCache.knowledgeCardUi = computed
+        HomeWarmCache.knowledgeSignature = knowledgeSignature
     }
 
     // ── 未完成练习：唯一扫描入口（原始事实；暂停/删除过滤在 Snapshot 内完成）──
-    var resumablesScanDone by remember { mutableStateOf(false) }
-    val rawResumables by produceState(emptyList(), articles, articlesReady) {
+    // 暖回来先用缓存列表顶上（就绪位保持 true，不闪加载态）；后台静默重扫，有变化才换新值。
+    var resumablesScanDone by remember { mutableStateOf(HomeWarmCache.resumablesScanDone) }
+    val rawResumables by produceState(HomeWarmCache.resumables, articles, articlesReady, fsrsRevision, refreshNonce) {
+        if (!articlesReady) return@produceState
         if (articles.isEmpty()) {
             value = emptyList()
-            if (articlesReady) resumablesScanDone = true
-        } else {
-            value = withContext(Dispatchers.IO) { InProgressPracticeStore.scan(context.filesDir) }
             resumablesScanDone = true
+            HomeWarmCache.resumables = emptyList()
+            HomeWarmCache.resumablesScanDone = true
+            return@produceState
         }
+        val scanned = withContext(Dispatchers.IO) { InProgressPracticeStore.scan(context.filesDir) }
+        value = scanned
+        resumablesScanDone = true
+        HomeWarmCache.resumables = scanned
+        HomeWarmCache.resumablesScanDone = true
     }
     // 首页所有数据卡就绪前显示加载态：空列表只是 StateFlow 初值，不能抢先把「暂无」说出口
     val homeDataReady = articlesReady && recordsReady && fsrsReady &&
@@ -541,10 +624,6 @@ fun HomeScreen(
     // 模式选择弹窗
     var showModePicker by remember { mutableStateOf(false) }
     var pendingPracticeArticleId by remember { mutableLongStateOf(0L) }
-    var practiceButtonRect by remember { mutableStateOf(Rect.Zero) }
-    // 弹窗锚点来源：true=点击练习按钮（行位置上报有效）；false=「保存成功→开始练习」
-    // （没有按钮锚点，居中弹出；此时行位置上报会污染锚点——其所在行可能在屏幕外）
-    var anchorFromButton by remember { mutableStateOf(false) }
     val savedStateHandle = navController.currentBackStackEntry?.savedStateHandle
     LaunchedEffect(savedStateHandle) {
         val saved = savedStateHandle?.get<Boolean>("articleSaved") ?: false
@@ -619,10 +698,6 @@ fun HomeScreen(
                             onClick = {
                                 showSaveSuccessDialog = false
                                 pendingPracticeArticleId = savedArticleId
-                                // 清除上次练习按钮的陈旧锚点并停用行锚点上报：本路径居中弹出
-                                // （沿用旧锚点会把选项卡弹到上次那篇文章的位置，可能在屏幕外）
-                                anchorFromButton = false
-                                practiceButtonRect = Rect.Zero
                                 showModePicker = true
                             },
                             modifier = Modifier.weight(1f).height(48.dp),
@@ -917,17 +992,7 @@ fun HomeScreen(
                             resumables = resumables,
                             recentArticles = recentArticles,
                             dateFormat = dateFormat,
-                            anchorArticleId = pendingPracticeArticleId,
-                            onAnchorMeasured = { id, rect ->
-                                // 仅「点击练习按钮」路径消费行位置作为锚点；
-                                // 「保存成功→开始练习」不上报（避免锚点被改成屏幕外的行位置）
-                                if (anchorFromButton) {
-                                    pendingPracticeArticleId = id
-                                    practiceButtonRect = rect
-                                }
-                            },
                             onPracticeArticle = { id ->
-                                anchorFromButton = true
                                 pendingPracticeArticleId = id
                                 showModePicker = true
                             },
@@ -1252,17 +1317,12 @@ fun HomeScreen(
     }
 
     // 模式选择弹窗：常驻组件，内部状态控制显隐，保证退场动画完整播放
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showModePicker,
         // Rect.Zero = 无有效锚点 → 传 null 走屏幕中心伪锚点（居中弹出）
-        anchorRect = practiceButtonRect.takeIf { it != Rect.Zero },
-        onDismiss = {
-            showModePicker = false
-            // 关闭后要停掉行锚点上报：anchorFromButton 若一直为 true，
-            // 滚动时 onGloballyPositioned 会逐帧写 practiceButtonRect，整页卡片跟着重组。
-            anchorFromButton = false
-            practiceButtonRect = Rect.Zero
-        },
+        articleTitle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.title,
+        tableArticle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.isTable == true,
+        onDismiss = { showModePicker = false },
         onModeSelected = { sel ->
             showModePicker = false
             if (pendingPracticeArticleId > 0) {

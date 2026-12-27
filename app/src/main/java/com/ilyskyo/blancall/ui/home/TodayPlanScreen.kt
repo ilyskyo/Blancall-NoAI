@@ -60,6 +60,7 @@ import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.heroElement
 import com.ilyskyo.blancall.ui.common.rememberDataReady
@@ -310,7 +311,7 @@ fun TodayPlanScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else {
             LazyColumn(

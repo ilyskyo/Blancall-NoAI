@@ -120,6 +120,11 @@ class BlancallApp : Application() {
         val appFilesDir = filesDir
         kotlin.concurrent.thread {
             try {
+                // 句子键口径统一迁移：必须先于各 Store 读取 fsrs_state/卡片配置/自定义挖空，
+                // 否则旧碎片键会被新切句读成孤儿，或在保存文章时被静默清理。
+                runCatching {
+                    com.ilyskyo.blancall.data.repository.SentenceSchemaMigration.ensureMigrated(appFilesDir)
+                }
                 // 首页首帧依赖的几份存储：文章库/练习记录各自在 getInstance 里起加载线程，
                 // 首页布局则是 remember 初始化时同步读盘。全部提前到这里触发，
                 // 让读盘与启动屏重叠，首页组合时拿到的已是缓存。
@@ -138,7 +143,7 @@ class BlancallApp : Application() {
                     )
                 }
             } catch (_: Exception) { }
-            // 上次进程若在「文章删除撤销窗口」内被杀，这里补完级联清理。
+            // 上次进程若在「文章删除撤销窗口」内被杀，这里补完级联清理（runCatching 兜底）。
             // 放在预热 try 之外：某一项预热失败不能连带跳过删除兜底。
             runCatching {
                 com.ilyskyo.blancall.data.repository.ArticleDeletionManager

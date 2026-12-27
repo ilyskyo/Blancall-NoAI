@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 
 /**
  * 系统分享 → 确认页。
@@ -115,6 +116,7 @@ fun ShareImportScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
+                        colors = appOutlinedTextFieldColors(),
                         value = title,
                         onValueChange = { title = it },
                         label = { Text(stringResource(R.string.field_title)) },
@@ -123,6 +125,7 @@ fun ShareImportScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
+                        colors = appOutlinedTextFieldColors(),
                         value = content,
                         onValueChange = {
                             content = it

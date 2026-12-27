@@ -68,6 +68,7 @@ import com.ilyskyo.blancall.algorithm.TagOps
 import com.ilyskyo.blancall.data.model.Tag
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AmbientBackground
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.animateListItem
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
@@ -249,7 +250,7 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.width(28.dp).height(28.dp))
+                            BlancallSpinner(size = 26.dp)
                         }
                     }
                     0 -> {
@@ -404,6 +405,8 @@ fun TagManagerScreen(navController: NavController, initialTagId: Long = -1L) {
                                             menuFor = null
                                             crossReview(tag)
                                         },
+                                        // 跨文复习不支持表格文章：标签下含表格就置灰不可点
+                                        enabled = boundArticleIds(tag.id).none { id -> articles.any { it.id == id && it.isTable } },
                                         label = { Text(stringResource(com.ilyskyo.blancall.R.string.reader_cross_cloze)) },
                                     )
                                     GlassMenuDivider()

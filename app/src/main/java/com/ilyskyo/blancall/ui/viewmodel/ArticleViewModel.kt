@@ -60,12 +60,19 @@ class ArticleViewModel(application: Application) : AndroidViewModel(application)
         title: String,
         content: String,
         autoIndent: Boolean = true,
-        author: String = ""
+        author: String = "",
+        tableData: String = "",
     ) {
         viewModelScope.launch {
             try {
                 repository.insert(
-                    Article(title = title, content = content, autoIndent = autoIndent, author = author)
+                    Article(
+                        title = title,
+                        content = content,
+                        autoIndent = autoIndent,
+                        author = author,
+                        tableData = tableData,
+                    )
                 )
             } catch (e: Exception) {
                 Log.e("ArticleViewModel", "insertArticle failed", e)
@@ -77,10 +84,17 @@ class ArticleViewModel(application: Application) : AndroidViewModel(application)
         title: String,
         content: String,
         autoIndent: Boolean = true,
-        author: String = ""
+        author: String = "",
+        tableData: String = "",
     ): Long {
         return repository.insert(
-            Article(title = title, content = content, autoIndent = autoIndent, author = author)
+            Article(
+                title = title,
+                content = content,
+                autoIndent = autoIndent,
+                author = author,
+                tableData = tableData,
+            )
         )
     }
 
@@ -125,6 +139,8 @@ class ArticleViewModel(application: Application) : AndroidViewModel(application)
             // 全部放到 IO；调用方是 viewModelScope（Main）。
             val removed = withContext(Dispatchers.IO) {
                 store.awaitLoaded()
+                // 规范句迁移未完成时，按新切句算孤儿会把整批旧键误判成已删除句子。
+                if (!store.isSentenceSchemaReady()) return@withContext 0
                 val orphans = SentenceSelector.orphanSentenceKeys(
                     store.allSentenceStates().keys, article.id, article.content
                 )

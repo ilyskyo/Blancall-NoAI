@@ -47,11 +47,14 @@ class SmoothRoundedCornerShape(
         if (topStart == 0f && topEnd == 0f && bottomEnd == 0f && bottomStart == 0f) {
             return Outline.Rectangle(size.toRect())
         }
+        // 与 RoundedCornerShape 同口径：单角半径不超过短边的一半。
+        // 否则 32dp 圆角套在 40~60dp 高的行卡上，超椭圆曲线会在边中点附近互相穿插。
+        val maxRadius = minOf(size.width, size.height) / 2f
         val ltr = layoutDirection == LayoutDirection.Ltr
-        val topLeft = if (ltr) topStart else topEnd
-        val topRight = if (ltr) topEnd else topStart
-        val bottomRight = if (ltr) bottomEnd else bottomStart
-        val bottomLeft = if (ltr) bottomStart else bottomEnd
+        val topLeft = (if (ltr) topStart else topEnd).coerceAtMost(maxRadius)
+        val topRight = (if (ltr) topEnd else topStart).coerceAtMost(maxRadius)
+        val bottomRight = (if (ltr) bottomEnd else bottomStart).coerceAtMost(maxRadius)
+        val bottomLeft = (if (ltr) bottomStart else bottomEnd).coerceAtMost(maxRadius)
 
         val w = size.width
         val h = size.height

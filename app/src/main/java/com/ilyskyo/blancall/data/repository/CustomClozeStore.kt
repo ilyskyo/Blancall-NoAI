@@ -46,7 +46,10 @@ class CustomClozeStore private constructor(private val file: File) {
     private var loadFailed = false
 
     private fun freshRoot(): JSONObject =
-        JSONObject().put("version", CURRENT_VERSION).put("articles", JSONObject())
+        JSONObject()
+            .put("version", CURRENT_VERSION)
+            .put("sentenceKeySchema", SentenceSchemaMigration.CURRENT_SCHEMA)
+            .put("articles", JSONObject())
 
     /**
      * 读取根节点。
@@ -57,6 +60,7 @@ class CustomClozeStore private constructor(private val file: File) {
      * ② 备份也不可用 → 置 loadFailed 并在 writeRoot 拒绝写盘。
      */
     private fun readRoot(): JSONObject {
+        runCatching { SentenceSchemaMigration.ensureMigrated(file.parentFile!!) }
         if (file.exists()) {
             try {
                 loadFailed = false
@@ -115,6 +119,10 @@ class CustomClozeStore private constructor(private val file: File) {
         if (loadFailed) {
             // 读盘失败时内存 root 为空，写盘会抹掉其他文章的配置 —— 宁可本次保存失败也不破坏数据
             Log.e("CustomClozeStore", "配置库读取失败，已阻止写盘以免覆盖其他文章的配置：${file.absolutePath}")
+            return
+        }
+        if (SentenceSchemaMigration.isBlocked(file.parentFile)) {
+            Log.e("CustomClozeStore", "sentence schema migration failed; refusing write")
             return
         }
         try {
@@ -277,22 +285,25 @@ class CustomClozeStore private constructor(private val file: File) {
     }
 
     /** 删除某篇文章的一个配置 */
-    fun deleteConfig(articleId: Long, configId: Long) = synchronized(lock) {
-        val root = readRoot()
-        val articles = articlesObj(root)
-        val key = articleId.toString()
-        val arr = articles.optJSONArray(key) ?: return
-        for (i in 0 until arr.length()) {
-            if (arr.optJSONObject(i)?.optLong("id") == configId) {
-                arr.remove(i)
-                writeRoot(root)
-                return
+    fun deleteConfig(articleId: Long, configId: Long) {
+        synchronized(lock) {
+            val root = readRoot()
+            val articles = articlesObj(root)
+            val key = articleId.toString()
+            val arr = articles.optJSONArray(key) ?: return
+            for (i in 0 until arr.length()) {
+                if (arr.optJSONObject(i)?.optLong("id") == configId) {
+                    arr.remove(i)
+                    writeRoot(root)
+                    return
+                }
             }
         }
     }
 
     companion object {
-        private const val CURRENT_VERSION = 1
+        /** 2：blanks/levels 坐标切到规范句（2026-12-15）；旧文件为 1。 */
+        private const val CURRENT_VERSION = 2
 
         @Volatile
         private var instance: CustomClozeStore? = null

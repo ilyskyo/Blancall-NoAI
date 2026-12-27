@@ -46,9 +46,11 @@ import kotlinx.coroutines.launch
  * 形态全局统一（原导出面板定稿后回灌成默认值）：
  * - 顶部圆角 16dp —— iOS sheet 的圆角明显小于 M3 默认 28dp，沿用大圆角一眼就看出是 Android；
  * - 抓手是 36×5 的短横线（[GlassSheetGrabber]），全应用只有这一种，调用方不再自绘；
- * - 浅色底为菜单级白（0.93），深色为 #1C1C1E（0.68）。
+ * - 默认是「真·高斯模糊」毛玻璃：打开时抓主窗口一帧做整屏模糊（[rememberSnapshotBackdrop]），
+ *   抓手与内容各自按屏幕坐标切片贴合，拖动 / 回弹时只画不重抓，背景始终钉在页面上；
+ *   浅色白 0.76 / 深色 #1C1C1E 0.78 染色。调用方显式传 containerColor 时沿用调用方底色，不叠玻璃。
  *
- * 替换点：PracticeScreen×3 / ModePickerPopup / ReadingModeScreen 设置面板 等全部弹出面板。
+ * 替换点：PracticeScreen×3 / PracticeModePickerSheet / ReadingModeScreen 设置面板 等全部弹出面板。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,15 +74,18 @@ fun GlassModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = isBlancallDark()
-    // 容器染色：面板常叠在正文上，只要透一点点，底下的字就会从面板里窜上来。
-    // 用户已经连着几轮反馈「透」，这一版压到几乎不透：浅色 0.98、深色 0.92。
-    // 深色原来是卡片级 0.68 —— 叠在蓝色文章卡上会整体发蓝（实测），一并压住。
-    // 剩下那 2%~8% 只为了保住「面板是一层材质」的暗示，任何高饱和度底色都不会再透出来。
-    val stain = if (isDark) {
-        Color(0xFF1C1C1E).copy(alpha = 0.92f)
-    } else {
-        Color.White.copy(alpha = 0.98f)
-    }
+    // 默认走「真·高斯模糊」毛玻璃：抓主窗口一帧整屏模糊，面板整体（抓手 + 内容）按屏幕坐标
+    // 切片贴合，遮罩只在面板外压暗页面。染色比下拉菜单略重（浅 0.76 / 深 0.78），因为面板里
+    // 有表单正文与输入框，要保证任何页面底色上文字都过 WCAG 4.5:1；快照未就绪 / 失败时
+    // 切片先画不透明兜底色，绝不出现半透明漏字。
+    // 调用方显式给 containerColor 时（导出 PDF 的实心两档表单、长按三选项的透明面板）
+    // 尊重调用方语义，不叠模糊背板。
+    val glassEnabled = containerColor == null
+    val fallbackColor = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val sheetTint = fallbackColor.copy(
+        alpha = if (isDark) SHEET_GLASS_TINT_DARK else SHEET_GLASS_TINT_LIGHT
+    )
+    val backdrop = if (glassEnabled) rememberSnapshotBackdrop(SHEET_GLASS_BLUR) else null
 
     // ── 退场要真的播 ──
     // 两种关闭：
@@ -141,23 +146,39 @@ fun GlassModalBottomSheet(
         }
     }
 
+    // 抓手与内容各自画自己那块屏幕切片：两块在屏幕坐标上无缝拼成整张面板（圆角由 Surface 裁剪）。
+    // 切片位置在 draw 阶段才读，拖动时只失效绘制、不重组、不重抓快照。
+    val glassDragHandle: @Composable (() -> Unit)? = if (glassEnabled && dragHandle != null) {
+        {
+            val slice = rememberBackdropSliceModifier(backdrop, fallbackColor, sheetTint)
+            Box(Modifier.fillMaxWidth().then(slice)) { dragHandle() }
+        }
+    } else {
+        dragHandle
+    }
+
     ModalBottomSheet(
         onDismissRequest = requestDismiss,
         modifier = modifier,
         shape = shape,
-        containerColor = containerColor ?: stain,
+        containerColor = containerColor ?: Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         scrimColor = scrimColor,
-        dragHandle = dragHandle,
+        dragHandle = glassDragHandle,
         // 直接展开到内容高度；避免部分展开（半屏）时出现大片留白
         sheetState = sheetState,
         content = {
             // wrap 高度 + 可滚动，让面板高度恰好包住内容（不出现大块留白）。
-            // 这里曾有一层 glassSurface(18f) 的"backdrop 模糊"：它包着的 AmbientBackground 什么都不绘制，
-            // 于是每次开面板都为一层空像素付全屏 GPU 模糊，而面板颜色本来就来自 containerColor。
             val scrollState = rememberScrollState()
+            val slice = if (glassEnabled) {
+                rememberBackdropSliceModifier(backdrop, fallbackColor, sheetTint)
+            } else {
+                Modifier
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(slice)
                     .then(
                         if (contentScrollable) Modifier.verticalScroll(scrollState) else Modifier
                     ),
@@ -166,6 +187,11 @@ fun GlassModalBottomSheet(
         }
     )
 }
+
+/** 面板毛玻璃：20dp 模糊 + 染色（浅 0.76 白 / 深 0.78 容器色）。 */
+private val SHEET_GLASS_BLUR = 20.dp
+private const val SHEET_GLASS_TINT_LIGHT = 0.76f
+private const val SHEET_GLASS_TINT_DARK = 0.78f
 
 /**
  * 面板顶部抓手：36×5 的短横线，上下留白 6 / 11。

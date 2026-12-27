@@ -440,9 +440,12 @@ object BlancallGenerator {
         count: Int = 0,
         errorProfile: ErrorProfile = ErrorProfile(),
         strategy: Strategy = Strategy.BALANCED,
-        classicalMode: Boolean = false
+        classicalMode: Boolean = false,
+        /** 只在这些全文句子下标里挖空；表格文章用它排除表头行。null = 不限制。 */
+        focusSentenceIndices: Set<Int>? = null,
     ): WordClozeResult {
         val allSentences = SentenceSplitter.split(content)
+        val allowed = focusSentenceIndices?.takeIf { it.isNotEmpty() }
 
         // 词候选（连续汉字 1-3 字，或英文单词整体）
         data class Candidate(
@@ -455,6 +458,7 @@ object BlancallGenerator {
 
         val candidates = mutableListOf<Candidate>()
         for (sIdx in allSentences.indices) {
+            if (allowed != null && sIdx !in allowed) continue
             val sentence = allSentences[sIdx]
             var i = 0
             while (i < sentence.length) {
@@ -478,9 +482,10 @@ object BlancallGenerator {
                         }
                     }
                 } else if (sentence[i].isLetter()) {
-                    // 英文单词候选（整个单词作为一个空，错误率用小写 key 匹配）
+                    // 英文单词 / 化学式候选（整词作为一个空，错误率用小写 key 匹配）：
+                    // 字母后连着的数字与括号组一并吃进（NaHCO3、Al(OH)3），不拆出孤立下标
                     val runStart = i
-                    while (i < sentence.length && sentence[i].isLetter()) i++
+                    i = englishCandidateEnd(sentence, runStart)
                     val word = sentence.substring(runStart, i)
                     val wordErrorBonus = (errorProfile.wordErrorRates[word.lowercase()] ?: 0f) * errorProfile.memoryFactor.coerceIn(1f, 1.6f)
                     val difficulty = (0.5f + wordErrorBonus).coerceIn(0f, 1f)
@@ -498,9 +503,10 @@ object BlancallGenerator {
             )
         }
 
-        // 最大可挖空数 = 全部中文字符数 + 英文单词数
-        val maxBlanks = allSentences.sumOf { s -> s.count { isChinese(it) } + countEnglishWords(s) }
-        val totalChineseChars = allSentences.sumOf { s -> s.count { isChinese(it) } }
+        // 最大可挖空数 = 全部中文字符数 + 英文单词数（限定了句子时只数这些句子）
+        val countable = allSentences.indices.filter { allowed == null || it in allowed }.map { allSentences[it] }
+        val maxBlanks = countable.sumOf { s -> s.count { isChinese(it) } + countEnglishWords(s) }
+        val totalChineseChars = countable.sumOf { s -> s.count { isChinese(it) } }
 
         // 建议挖空数（保守建议，不等于最大值）
         val suggestedBlanks = when {
@@ -647,12 +653,44 @@ object BlancallGenerator {
         while (i < s.length) {
             if (s[i].isLetter() && !isChinese(s[i])) {
                 count++
-                while (i < s.length && s[i].isLetter()) i++
+                i = englishCandidateEnd(s, i)
             } else {
                 i++
             }
         }
         return count
+    }
+
+    /** 上标/下标数字（₀-₉、⁰-⁹ 区段）：化学式下标不因此被切成两段 */
+    private fun isFormulaDigit(c: Char): Boolean =
+        c.isDigit() || c.code in 0x2070..0x209F || c.code in 0x00B2..0x00B3 || c.code == 0x00B9
+
+    /** 词候选里允许连续吃掉的字母数字（汉字除外，汉字按汉字块处理） */
+    private fun isWordAlnum(c: Char): Boolean =
+        (c.isLetterOrDigit() && !isChinese(c)) || isFormulaDigit(c)
+
+    /**
+     * 英文单词 / 化学式候选的结束位置（exclusive），词从 [start] 开始（[start] 处是字母）。
+     *
+     * 旧实现只吃到字母为止：`NaHCO3` 候选只有 `NaHCO`、`3` 留在外面；
+     * `Al(OH)3` 被拆成 `Al` 与 `OH` 两个空，中间剩一对括号、后面剩 `3`。
+     * 现在数字并入词内，紧跟的「纯字母数字括号组」也并入，于是：
+     * - `NaHCO3` / `CuSO4` / `C2H5OH` 整式一个候选；
+     * - `Al(OH)3` / `Ca(OH)2` / `(NH4)2SO4` 的后半段整组一个候选；
+     * - 普通英文与中文混排不受影响（括号里含空格或中文不并；纯数字串仍不单独成候选）。
+     */
+    private fun englishCandidateEnd(sentence: String, start: Int): Int {
+        var i = start
+        val n = sentence.length
+        while (i < n && isWordAlnum(sentence[i])) i++
+        while (i < n && sentence[i] == '(') {
+            var j = i + 1
+            while (j < n && isWordAlnum(sentence[j])) j++
+            if (j == i + 1 || j >= n || sentence[j] != ')') break
+            i = j + 1
+            while (i < n && isWordAlnum(sentence[i])) i++
+        }
+        return i
     }
 
     // ═══════════════════════════════════════════

@@ -25,10 +25,9 @@ object SentenceSpanIndex {
     )
 
     fun build(content: String): List<Span> =
-        // 必须与 CustomClozeStore/PracticeViewModel 的 SentenceSplitter.split(content) 默认口径一致：
-        // 单换行也作为句子分隔。PDF 导入保留原始换行，若这里改成 false，
-        // 自定义挖空配置的 s 坐标会整体错位。
-        SentenceSplitter.splitWithPositions(content, treatNewlineAsSentence = true)
+        // 必须与 CustomClozeStore/PracticeViewModel 的 SentenceSplitter.split(content) 默认口径一致（规范句）：
+        // 单换行折叠、空行/序号硬边界与全文切句同源，配置 s 坐标才不会整体错位。
+        SentenceSplitter.splitWithPositions(content)
             .map { Span(it.text, it.startIndex, it.endIndex) }
 
     fun indexOf(spans: List<Span>, offset: Int): Int {

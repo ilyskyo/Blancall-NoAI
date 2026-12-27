@@ -90,9 +90,9 @@ object Motion {
     fun pageEnter(): FiniteAnimationSpec<IntOffset> =
         offsetSpring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
 
-    /** 旧页面滑出：反正要离开屏幕，可以比进场更硬（约 230ms 收敛）。 */
+    /** 旧页面滑出：反正要离开屏幕，比进场更硬（StiffnessMedium ≈120ms 收敛，注释与实现对齐）。 */
     fun pageExit(): FiniteAnimationSpec<IntOffset> =
-        offsetSpring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+        offsetSpring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium)
 
     /**
      * 滑动的视差幅度：新页只走容器宽度的这一成，剩下靠淡入补足。
@@ -403,7 +403,7 @@ object Motion {
         floatSpring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
 
     /**
-     * 弹层放大的缩放谱子（ModePickerPopup 一族）。
+     * 弹层放大的缩放谱子（PracticeModePickerSheet 一族）。
      *
      * 用 NoBouncy：页面此刻还没被认作「已经打开」，末尾多摆一下会被读成掉帧。
      */

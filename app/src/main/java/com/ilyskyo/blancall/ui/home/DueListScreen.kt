@@ -56,6 +56,8 @@ import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.heroElement
 import com.ilyskyo.blancall.ui.common.pressClick
@@ -198,7 +200,7 @@ fun DueListScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else {
             LazyColumn(
@@ -243,11 +245,12 @@ fun DueListScreen(navController: NavController) {
 
                 if (dueItems.isEmpty()) {
                     item(key = "due_empty") {
-                        Text(
-                            stringResource(R.string.due_list_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp)
+                        BlancallEmptyState(
+                            icon = AppIconKind.Inbox,
+                            title = stringResource(R.string.due_list_empty),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp)
                         )
                     }
                 }

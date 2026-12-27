@@ -25,4 +25,12 @@ class HomePullTest {
     fun `松手后的惯性帧：不得再积累位移（保证回弹不被抢占取消）`() {
         assertFalse(shouldAccumulateHomePull(NestedScrollSource.Fling))
     }
+
+    @Test
+    fun `下拉刷新阈值：未到位不刷新，到位（与触感同线）才刷新`() {
+        assertFalse(shouldTriggerHomeRefresh(0f))
+        assertFalse(shouldTriggerHomeRefresh(HOME_PULL_HAPTIC_FRACTION - 0.01f))
+        assertTrue(shouldTriggerHomeRefresh(HOME_PULL_HAPTIC_FRACTION))
+        assertTrue(shouldTriggerHomeRefresh(1f))
+    }
 }

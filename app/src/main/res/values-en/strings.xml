@@ -208,7 +208,7 @@
     <string name="beige_background">Cream background</string>
     <string name="beige_background_desc">When on, light mode uses a cream background. Dark mode is unaffected.</string>
     <string name="flat_background">Gray page background</string>
-    <string name="flat_background_desc">Cards stay white on a darker page background, so they stand out</string>
+    <string name="flat_background_desc">Light mode only: turns the page background a step darker than cards so they stand out. Dark mode always uses a true black page with layered cards.</string>
     <string name="nav_glass">Navigation bar glass</string>
     <string name="nav_glass_desc">Real liquid-glass refraction on the bottom bar. Turning it off uses a flat colour and saves power.</string>
     <string name="haptic_strength">Haptics</string>
@@ -344,8 +344,6 @@
     <string name="donation_save_failed">Couldn’t save. Please try again</string>
     <string name="donation_wechat_missing">WeChat was not found on this device</string>
     <string name="ok">OK</string>
-    <string name="hours_unit">Hour</string>
-    <string name="minutes_short">Minute</string>
     <string name="minutes_word">Minutes</string>
     <string name="selected_count">%1$d selected</string>
     <string name="select_all">Select all</string>
@@ -563,12 +561,12 @@
     <string name="zoom_arrow">Zoom ›</string>
     <string name="no_mistake_detail">No per-blank mistakes this session</string>
     <string name="ink_dialog_title">Ink from then · blank %1$d</string>
-    <string name="mistake_typo">✗ Misremembered: you wrote “%1$s”, expected “%2$s”</string>
-    <string name="mistake_missing">✗ Missing: “%1$s” belongs here</string>
-    <string name="mistake_extra">✗ Extra “%1$s”, expected “%2$s”</string>
-    <string name="mistake_blank">✗ Left blank, expected “%1$s”</string>
-    <string name="mistake_order">✗ Wrong order: you wrote “%1$s”, expected “%2$s”</string>
-    <string name="mistake_glyph">✗ Look-alike mix-up: you wrote “%1$s”, expected “%2$s”</string>
+    <string name="mistake_typo">Misremembered: you wrote “%1$s”, expected “%2$s”</string>
+    <string name="mistake_missing">Missing: “%1$s” belongs here</string>
+    <string name="mistake_extra">Extra “%1$s”, expected “%2$s”</string>
+    <string name="mistake_blank">Left blank, expected “%1$s”</string>
+    <string name="mistake_order">Wrong order: you wrote “%1$s”, expected “%2$s”</string>
+    <string name="mistake_glyph">Look-alike mix-up: you wrote “%1$s”, expected “%2$s”</string>
     <string name="mistake_bar_typo">Wrong char</string>
     <string name="mistake_bar_glyph">Look-alike</string>
     <string name="mistake_bar_missing">Missing</string>
@@ -582,7 +580,7 @@
     <string name="radar_axis_order">Order</string>
     <string name="radar_axis_incorrect">Not recalled</string>
     <string name="sentence_states_pruned">Cleared %1$d stale sentence states after the edit</string>
-    <string name="mistake_plain">✗ “%1$s”, expected “%2$s”</string>
+    <string name="mistake_plain">“%1$s”, expected “%2$s”</string>
     <string name="heatmap_title">Memory heatmap</string>
     <string name="error_rate_short">%1$d%% wrong</string>
     <string name="total_practice_time">Practice %1$dm %2$ds</string>
@@ -673,9 +671,9 @@
     <string name="discard_action">Discard</string>
     <string name="keep_editing_action">Keep editing</string>
     <string name="exit_confirm_title">Discard unsaved blanks?</string>
-    <string name="chip_sentence">📝 Sentence</string>
-    <string name="chip_word">🔤 Word</string>
-    <string name="chip_reverse">✍️ Reverse</string>
+    <string name="chip_sentence">Sentence</string>
+    <string name="chip_word">Word</string>
+    <string name="chip_reverse">Reverse</string>
     <string name="sentence_index_recite">Sentence %1$d · recitation unit</string>
     <string name="sentence_index_level">Sentence %1$d · %2$s</string>
     <string name="sentence_index">Sentence %1$d</string>
@@ -871,6 +869,11 @@
     <string name="mode_sentence_line">Clauses and full sentences — memory by meaning</string>
     <string name="mode_word_line">Precise 1–3 character gaps — memory by detail</string>
     <string name="mode_reverse_line">Shuffled passages written from memory — deep recall</string>
+    <string name="mode_hint_sentence">Whole-sentence recall</string>
+    <string name="mode_hint_word">Target key words and characters</string>
+    <string name="mode_hint_reverse">Rebuild shuffled sentences</string>
+    <string name="mode_hint_qa">Test with question cards</string>
+    <string name="mode_hint_custom">Use saved cloze presets</string>
     <string name="no_applicable_blanks">The chosen config has no blanks to apply — pick another config or mode</string>
     <string name="unsubmitted_title">Answers not submitted</string>
     <string name="unsubmitted_body">Tap Submit at the top right of the practice screen to record this attempt; the back button does not save it.</string>
@@ -901,8 +904,8 @@
     <string name="keep_filling">Keep filling</string>
     <string name="export_pdf_paper">Export a PDF worksheet</string>
     <string name="export_pick_format">Choose a format:</string>
-    <string name="export_no_answer">📝 Without answers</string>
-    <string name="export_with_answer">📋 With answers at the end</string>
+    <string name="export_no_answer">Without answers</string>
+    <string name="export_with_answer">With answers at the end</string>
     <string name="mask_config_applied">Now using "%1$s"</string>
     <string name="no_mask_configs">No masking config yet — tap to create one</string>
     <string name="in_use_suffix">" in use"</string>
@@ -1086,15 +1089,15 @@
     <string name="notif_mode_sentence">Sentence cloze</string>
     <string name="notif_mode_word">Word cloze</string>
     <string name="notif_mode_reverse">Dictation</string>
-    <string name="notif_no_study_title">📖 Time to study</string>
+    <string name="notif_no_study_title">Time to study</string>
     <string name="notif_no_study_body">You have not practiced today. Keep your %1$d-day streak alive.</string>
     <string name="notif_no_study_body_first">You haven\'t practiced today. Start your first session now!</string>
-    <string name="notif_weak_title">🎯 Review weak spots</string>
+    <string name="notif_weak_title">Review weak spots</string>
     <plurals name="notif_weak_body">
         <item quantity="one">%1$d weak item needs another pass. A focused review works best.</item>
         <item quantity="other">%1$d weak items need another pass. A focused review works best.</item>
     </plurals>
-    <string name="notif_incomplete_title">📝 Finish your practice</string>
+    <string name="notif_incomplete_title">Finish your practice</string>
     <plurals name="notif_incomplete_body">
         <item quantity="one">%1$d item is left in your last session. Pick up where you stopped.</item>
         <item quantity="other">%1$d items are left in your last session. Pick up where you stopped.</item>
@@ -1103,15 +1106,15 @@
         <item quantity="one">%2$d item is still unfinished in “%1$s”. Finish it when you can.</item>
         <item quantity="other">%2$d items are still unfinished in “%1$s”. Finish them when you can.</item>
     </plurals>
-    <string name="notif_streak_title">🔥 %1$d-day streak</string>
+    <string name="notif_streak_title">%1$d-day streak</string>
     <string name="notif_streak_body">Great work! Keep it up.</string>
-    <string name="notif_due_review_title">📚 Reviews due</string>
+    <string name="notif_due_review_title">Reviews due</string>
     <plurals name="notif_due_review_body">
         <item quantity="one">%1$d review is due. A quick pass keeps it in memory.</item>
         <item quantity="other">%1$d reviews are due. A quick pass keeps them in memory.</item>
     </plurals>
     <string name="notif_due_review_named_one">“%1$s” is due for review. Start now.</string>
-    <string name="notif_start_article_title">📖 Ready for the first round</string>
+    <string name="notif_start_article_title">Ready for the first round</string>
     <string name="notif_start_article_named_one">“%1$s” is in your plan. Start the first practice.</string>
     <plurals name="notif_start_article_named">
         <item quantity="one">“%1$s” hasn’t started yet. Pick it to begin.</item>
@@ -1125,15 +1128,15 @@
         <item quantity="one">%2$d review is due, starting with “%1$s”. Start now.</item>
         <item quantity="other">%2$d reviews are due, starting with “%1$s”. Start now.</item>
     </plurals>
-    <string name="notif_due_soon_title">⏳ Task due soon</string>
+    <string name="notif_due_soon_title">Task due soon</string>
     <string name="notif_due_soon_body">“%1$s” is due on %2$s. Plan a review.</string>
-    <string name="notif_forgetting_title">🧠 Forgetting soon</string>
+    <string name="notif_forgetting_title">Forgetting soon</string>
     <string name="notif_forgetting_body">Retention for “%1$s” has dropped to %2$d%%. Review soon before it fades.</string>
-    <string name="notif_practice_accuracy_title">📊 Practice accuracy</string>
+    <string name="notif_practice_accuracy_title">Practice accuracy</string>
     <string name="notif_practice_accuracy_body">Your practice on “%1$s” at %2$s scored %3$d%%. Review the mistakes now.</string>
-    <string name="notif_knowledge_card_title">🃏 Knowledge card</string>
+    <string name="notif_knowledge_card_title">Knowledge card</string>
     <string name="notif_knowledge_card_body">Today\'s knowledge card is waiting. Learn one now.</string>
-    <string name="notif_daily_goal_title">🎯 Daily goal</string>
+    <string name="notif_daily_goal_title">Daily goal</string>
     <string name="notif_daily_goal_body">%1$d more to reach today\'s goal.</string>
     <string name="notif_group_summary_title">Study reminders</string>
     <plurals name="notif_group_summary_body">
@@ -2107,8 +2110,12 @@
     <string name="qa_pick_empty">No Q&amp;A cards in this article yet</string>
 <string name="qa_progress">Card %1$d / %2$d</string>
 <string name="qa_exit_title">Exit Q&amp;A Dictation</string>
-<string name="qa_exit_body">This Q&amp;A dictation session will not be saved if you exit. Exit anyway?</string>
+<string name="qa_exit_body">This Q&amp;A dictation session will not be recorded. Submitted cards are kept, so you can continue next time.</string>
 <string name="qa_finish_action">Finish session</string>
+<string name="qa_resume_title">Unfinished session</string>
+<string name="qa_resume_progress">Submitted %1$d / %2$d</string>
+<string name="qa_resume_continue">Continue</string>
+<string name="qa_resume_discard">Discard</string>
 <string name="qa_dictation_failed">Scoring failed. Please try again.</string>
 <string name="qa_load_failed">Failed to load Q&amp;A cards. Please try again.</string>
 <string name="a11y_qa_score">Q&amp;A dictation score %1$d</string>
@@ -2145,9 +2152,12 @@
     <string name="knowledge_card_config_edit_custom">Edit Q&amp;A card</string>
 <string name="knowledge_card_config_builtin_hint">Both question and answer can be edited; only this config changes, not the article.</string>
 <string name="knowledge_card_config_remove">Remove from config</string>
+    <string name="knowledge_card_config_entry_delete_confirm">Delete this Q&amp;A card? Its learning progress will also be removed.</string>
 <string name="knowledge_card_config_edit_card">Edit this card</string>
 <string name="knowledge_card_config_manage_for_article">Manage this article\'s card configs</string>
     <string name="qa_card_quick_add_title">Add Q&amp;A card</string>
+    <string name="card_action_title">Add to cards</string>
+    <string name="card_action_qa">Custom Q&amp;A</string>
 <string name="qa_card_quick_add_hint">Tap Q or A to fill in a sentence from this paragraph; both fields can be edited.</string>
 <string name="qa_card_quick_add_paragraph">Sentences in this paragraph</string>
 <string name="qa_card_quick_add_saved">Saved to “%1$s”</string>
@@ -2166,4 +2176,7 @@
     <string name="knowledge_round_complete_qa">All Q&amp;A cards in this round are done</string>
     <string name="knowledge_round_complete_sentence">All sentence cards in this round are done</string>
     <string name="knowledge_card_config_convert_to_qa">Convert to Q&amp;A card</string>
+    <string name="table_dimensions">Table · %1$d × %2$d (rows × columns)</string>
+    <string name="table_scroll_hint">Wide table — swipe sideways to see every column</string>
+    <string name="table_edit_readonly_hint">Table content can\'t be edited here. Edit the source file and import it again.</string>
 </resources>

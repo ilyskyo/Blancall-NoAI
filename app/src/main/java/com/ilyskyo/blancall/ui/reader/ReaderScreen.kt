@@ -12,11 +12,7 @@ import com.ilyskyo.blancall.ui.common.StateSwap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -56,11 +55,9 @@ import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.LiquidGlassPageBar
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
-import com.ilyskyo.blancall.ui.theme.isBlancallDark
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -68,7 +65,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
@@ -95,6 +91,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ilyskyo.blancall.algorithm.EbbinghausScheduler
 import com.ilyskyo.blancall.algorithm.MaskToCloze
+import com.ilyskyo.blancall.algorithm.ParagraphSentenceRange
 import com.ilyskyo.blancall.algorithm.ReviewTemplate
 import com.ilyskyo.blancall.algorithm.SentenceSplitter
 import com.ilyskyo.blancall.algorithm.StudyFlow
@@ -110,21 +107,27 @@ import com.ilyskyo.blancall.data.repository.OneShotCloze
 import com.ilyskyo.blancall.data.repository.ReviewSource
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.TableReadOnlyView
+import com.ilyskyo.blancall.ui.common.tableModelOf
 import com.ilyskyo.blancall.ui.common.heroElement
 import com.ilyskyo.blancall.ui.common.DeleteConfirmDialog
 import com.ilyskyo.blancall.ui.common.GlassButton
+import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
+import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
 import com.ilyskyo.blancall.ui.common.TagChipRow
 import com.ilyskyo.blancall.ui.common.toChipUis
 import com.ilyskyo.blancall.ui.common.pressClick
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
 import com.ilyskyo.blancall.ui.home.QuickAddQaSheet
 import com.ilyskyo.blancall.ui.home.addQaCardToArticleConfig
+import com.ilyskyo.blancall.ui.home.addSentenceCardsToArticleConfig
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.tag.TagPickerSheet
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.ui.viewmodel.ArticleViewModel
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -132,6 +135,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import com.ilyskyo.blancall.ui.theme.isBlancallDark
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.positionInWindow
 
 @Composable
 fun ReaderScreen(
@@ -147,6 +157,8 @@ fun ReaderScreen(
     val textStats = remember(article?.content) {
         TextStatistics.analyze(article?.content.orEmpty())
     }
+    // 表格文章：content 是单元格线性化后的正文；校验一致后按表格渲染
+    val tableModel = remember(article?.id, article?.tableData, article?.content) { tableModelOf(article) }
     // 加载失败标记：articleId 无对应文章时展示“文章不存在”而非永久转圈
     var loadFailed by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
@@ -173,7 +185,6 @@ fun ReaderScreen(
     var titleFocusTick by remember { mutableIntStateOf(0) }
     val titleFocusRequester = remember { FocusRequester() }
     val titleLongPressHaptic = rememberHaptic(HapticTier.Confirm)
-    var practiceButtonRect by remember { mutableStateOf(Rect.Zero) }
     // 预测性返回跟手进度：编辑模式下侧滑返回时驱动编辑界面缩放/淡出动画
     // 用 Animatable 而不是 mutableStateOf —— 手势**取消**时要弹簧回位，
     // 直接写回 0f 会让停在半途的界面跳一下，读起来像丢帧而不是「东西回来了」。
@@ -194,6 +205,11 @@ fun ReaderScreen(
     // 句子卡片配置：长按段落就地加问答卡；⋮ 菜单进入本文配置管理
     val sentenceConfigStore = remember { KnowledgeCardConfigStore.getInstance(context.filesDir) }
     var qaParagraph by remember { mutableStateOf<String?>(null) }
+    // 长按段落先选卡片类型：自定义挖空 / 自定义问答 / 句子卡
+    var cardActionParagraph by remember { mutableStateOf<String?>(null) }
+    // 长按段落在全文句子里的下标范围：进入自定义挖空编辑时默认选中
+    var cardActionSelection by remember { mutableStateOf<IntRange?>(null) }
+    val paragraphLongPressHaptic = rememberHaptic(HapticTier.Confirm)
 
     // 兜底（先注册、优先级低）：PredictiveBackHandler 在个别系统/场景下可能不拦截，
     // 保证编辑/阅读模式下返回键一定能退出当前模式，而不是直接退出页面
@@ -201,6 +217,10 @@ fun ReaderScreen(
     // 标题内联编辑：返回 = 放弃这一趟改动（回车/点到别处才是保存，撤销路径必须明确）
     BackHandler(enabled = titleEditing) { titleEditing = false }
     BackHandler(enabled = readingMode) { readingMode = false }
+    BackHandler(enabled = cardActionParagraph != null) {
+        cardActionParagraph = null
+        cardActionSelection = null
+    }
 
     // 编辑模式下拦截预测性返回手势（侧滑返回），先退出编辑模式而非直接返回上一页；
     // 手势跟手：进度驱动编辑界面缩小淡出，松手决定退出编辑或回弹
@@ -314,6 +334,14 @@ fun ReaderScreen(
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .fillMaxHeight()
+                // 长按卡片动作面板打开时，把整页阅读内容高斯模糊，凸显玻璃选项卡。
+                // blur 必须在 padding 之前、且用 Unbounded：模糊层要覆盖整块可读区（含内边距），
+                // 否则模糊被裁在内容盒子边缘，贴着边距的正文会在模糊边界处出现硬切/断层。
+                .then(
+                    if (cardActionParagraph != null) {
+                        Modifier.blur(18.dp, BlurredEdgeTreatment.Unbounded)
+                    } else Modifier
+                )
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
         ) {
         // 顶部导航（沉浸阅读模式下隐藏）
@@ -570,11 +598,15 @@ fun ReaderScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .graphicsLayer {
-                            // 编辑模式手势返回：阅读内容随进度从透明渐现（与覆盖层渐隐互补，
-                            // 确保下层详情页内容一定可见，而不是露出纯色背景）
-                            alpha = if (isEditing) editBackProgress.value else 1f
-                        }
+                        .then(
+                            // 表格文章关闭这层渐进动画：滚动内容高度 = 整张表（可达几十万像素），
+                            // 给它套 graphicsLayer 会在长表上生成超大图层，拖慢打开/编辑甚至崩图。
+                            if (isEditing && tableModel == null) Modifier.graphicsLayer {
+                                // 编辑模式手势返回：阅读内容随进度从透明渐现（与覆盖层渐隐互补，
+                                // 确保下层详情页内容一定可见，而不是露出纯色背景）
+                                alpha = if (isEditing) editBackProgress.value else 1f
+                            } else Modifier
+                        )
                 ) {
                     // 正文区顶部留白：让正文蓝色卡片从分割线下方开始（适度下移，避免整屏空洞）
                     Spacer(modifier = Modifier.height(32.dp))
@@ -602,22 +634,50 @@ fun ReaderScreen(
                         ) ?: FontFamily.Default
                     }
                     val autoIndentEnabled by AppPrefs.autoIndentEnabledFlow.collectAsState()
-                    val paragraphs = remember(art.content) {
-                        art.content.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
+                    val paragraphs = remember(art.content, tableModel) {
+                        if (tableModel != null) emptyList()
+                        else art.content.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
                     }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = SmoothRoundedCornerShape(12.dp),
-                        tonalElevation = 1.dp
-                    ) {
+                    // 段落 → 句下标映射只在长按段落时用到：延迟到首次长按再算，
+                    // 避免打开文章（尤其每个单元格一段的表格文章）时在主线程预计算。
+                    val paragraphSentenceRanges = remember(art.content) {
+                        lazy(LazyThreadSafetyMode.NONE) {
+                            ParagraphSentenceRange.rangesForParagraphs(art.content)
+                        }
+                    }
+                    if (tableModel != null) {
+                        // 表格文章：自带外框，直接放正文区（不再外面再包一层 Surface 圆角卡 → 双层外框）
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(bottom = 8.dp)
                         ) {
+                                Text(
+                                    stringResource(
+                                        com.ilyskyo.blancall.R.string.table_dimensions,
+                                        tableModel.rowCount,
+                                        tableModel.colCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                TableReadOnlyView(table = tableModel)
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = SmoothRoundedCornerShape(12.dp),
+                            tonalElevation = 1.dp
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                            ) {
                             paragraphs.forEachIndexed { index, para ->
                                 if (index > 0) Spacer(Modifier.height(10.dp))
                                 Text(
@@ -632,16 +692,22 @@ fun ReaderScreen(
                                         .fillMaxWidth()
                                         .pointerInput(art.id, index) {
                                             detectTapGestures(
-                                                onLongPress = { qaParagraph = para }
+                                                onLongPress = {
+                                                    paragraphLongPressHaptic()
+                                                    cardActionParagraph = para
+                                                    cardActionSelection = paragraphSentenceRanges.value.getOrNull(index)
+                                                }
                                             )
                                         }
                                         .semantics {
                                             onLongClick(
                                                 label = resources.getString(
-                                                    com.ilyskyo.blancall.R.string.qa_card_quick_add_title
+                                                    com.ilyskyo.blancall.R.string.card_action_title
                                                 )
                                             ) {
-                                                qaParagraph = para
+                                                paragraphLongPressHaptic()
+                                                cardActionParagraph = para
+                                                cardActionSelection = paragraphSentenceRanges.value.getOrNull(index)
                                                 true
                                             }
                                         }
@@ -654,6 +720,7 @@ fun ReaderScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            }
                         }
                     }
                 }
@@ -669,16 +736,20 @@ fun ReaderScreen(
                             // imePadding 是把「内容」这一栏抬到键盘之上的唯一手段；放在 background 之后，
                             // 键盘弹起的动画过程中不会在底部露出下层阅读内容。
                             .imePadding()
-                            .graphicsLayer {
-                                val p = editBackProgress.value
-                                val s = Motion.backShrinkScale(p)
-                                scaleX = s
-                                scaleY = s
-                                alpha = 1f - p
-                            }
+                            .then(
+                                // 表格文章不套整页缩放/淡出图层：编辑层同样包含整张长表，超大图层会卡顿/崩图
+                                if (tableModel == null) Modifier.graphicsLayer {
+                                    val p = editBackProgress.value
+                                    val s = Motion.backShrinkScale(p)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = 1f - p
+                                } else Modifier
+                            )
                     ) {
                         Column(Modifier.fillMaxSize()) {
                             OutlinedTextField(
+                                colors = appOutlinedTextFieldColors(),
                                 value = editTitle,
                                 onValueChange = { editTitle = it },
                                 modifier = Modifier.fillMaxWidth(),
@@ -688,6 +759,7 @@ fun ReaderScreen(
                             )
 
                             OutlinedTextField(
+                                colors = appOutlinedTextFieldColors(),
                                 value = editAuthor,
                                 onValueChange = { editAuthor = it },
                                 modifier = Modifier.fillMaxWidth(),
@@ -750,36 +822,55 @@ fun ReaderScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            OutlinedTextField(
-                                value = editContent,
-                                onValueChange = { editContent = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                label = { Text(stringResource(com.ilyskyo.blancall.R.string.field_content)) },
-                                shape = SmoothRoundedCornerShape(10.dp)
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    pluralStringResource(com.ilyskyo.blancall.R.plurals.char_count, editContent.length, editContent.length),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (tableModel != null) {
+                                // 表格文章：正文是表格线性化的产物，不提供文本编辑（改原文件重新导入）
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        stringResource(com.ilyskyo.blancall.R.string.table_edit_readonly_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    TableReadOnlyView(table = tableModel)
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    colors = appOutlinedTextFieldColors(),
+                                    value = editContent,
+                                    onValueChange = { editContent = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    label = { Text(stringResource(com.ilyskyo.blancall.R.string.field_content)) },
+                                    shape = SmoothRoundedCornerShape(10.dp)
                                 )
-                                TextButton(onClick = { showFullscreenEdit = true }) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        AppIcon(
-                                            kind = AppIconKind.OpenInFull,
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(com.ilyskyo.blancall.R.string.fullscreen_edit))
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        pluralStringResource(com.ilyskyo.blancall.R.plurals.char_count, editContent.length, editContent.length),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = { showFullscreenEdit = true }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            AppIcon(
+                                                kind = AppIconKind.OpenInFull,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(com.ilyskyo.blancall.R.string.fullscreen_edit))
+                                        }
                                     }
                                 }
                             }
@@ -845,6 +936,7 @@ fun ReaderScreen(
                     GlassActionItem(statsLabel, actionLabelSize, Modifier.weight(1f), enabled = barVisible) {
                         navController.navigate(AppRoutes.statistics(art.id))
                     }
+                    // 表格文章也能进沉浸阅读（下方分支按表格形状纵向滚动展示）
                     GlassActionItem(modeLabel, actionLabelSize, Modifier.weight(1f), enabled = barVisible) {
                         readingMode = true
                     }
@@ -857,15 +949,7 @@ fun ReaderScreen(
                         practiceLabel,
                         actionLabelSize,
                         Modifier
-                            .weight(1f)
-                            .onGloballyPositioned { coords ->
-                                val pos = coords.positionInWindow()
-                                practiceButtonRect = Rect(
-                                    pos.x, pos.y,
-                                    pos.x + coords.size.width,
-                                    pos.y + coords.size.height
-                                )
-                            },
+                            .weight(1f),
                         enabled = barVisible,
                         emphasized = true
                     ) {
@@ -906,7 +990,56 @@ fun ReaderScreen(
                         alpha = 1f - p
                     }
             ) {
-                ReadingModeScreen(
+                if (tableModel != null) {
+                    // 表格文章的沉浸阅读：保持表格形状，纵向滚动浏览
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Column(modifier = Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BackButton(onClick = { readingMode = false })
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = art.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        com.ilyskyo.blancall.R.string.table_dimensions,
+                                        tableModel.rowCount,
+                                        tableModel.colCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                TableReadOnlyView(table = tableModel)
+                                Spacer(Modifier.height(24.dp))
+                            }
+                        }
+                    }
+                } else ReadingModeScreen(
                     article = art,
                     onExit = { readingMode = false },
                     onPracticeParagraph = { paragraphStart, spans ->
@@ -970,9 +1103,10 @@ fun ReaderScreen(
     }
 
     // 模式选择弹窗：常驻组件，内部状态控制显隐，保证退场动画完整播放
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showModePicker,
-        anchorRect = practiceButtonRect,
+        articleTitle = article?.title,
+        tableArticle = tableModel != null,
         onDismiss = { showModePicker = false },
         onModeSelected = { sel ->
             showModePicker = false
@@ -997,6 +1131,68 @@ fun ReaderScreen(
             targets = listOf(target),
             onDismiss = { showTagPicker = false },
             onApplied = { showTagPicker = false },
+        )
+    }
+
+    // ── 长按段落：先选卡片类型（挖空 / 问答 / 句子卡），再进入对应流程 ──
+    AnimatedOverlayPresence(target = cardActionParagraph) { paragraph ->
+        ReaderCardActionChooser(
+            onDismiss = {
+                cardActionParagraph = null
+                cardActionSelection = null
+            },
+            onCustomCloze = {
+                val selection = cardActionSelection
+                cardActionParagraph = null
+                cardActionSelection = null
+                navController.navigate(AppRoutes.customClozeEdit(articleId, select = selection))
+                // 有预选范围时编辑页已选中该段句子，不再提示「先点选」；映射失败才保留提示
+                if (selection == null) {
+                    Toast.makeText(
+                        context,
+                        resources.getString(com.ilyskyo.blancall.R.string.cloze_pick_blanks_first),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onCustomQa = {
+                cardActionParagraph = null
+                cardActionSelection = null
+                qaParagraph = paragraph
+            },
+            onSentenceCard = {
+                cardActionParagraph = null
+                cardActionSelection = null
+                article?.let { art ->
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            addSentenceCardsToArticleConfig(
+                                store = sentenceConfigStore,
+                                article = art,
+                                paragraph = paragraph,
+                                defaultConfigName = { n ->
+                                    resources.getString(
+                                        com.ilyskyo.blancall.R.string.knowledge_card_config_default_name,
+                                        n,
+                                    )
+                                },
+                            )
+                        }
+                        Toast.makeText(
+                            context,
+                            if (saved == null) {
+                                resources.getString(com.ilyskyo.blancall.R.string.save_failed)
+                            } else {
+                                resources.getString(
+                                    com.ilyskyo.blancall.R.string.qa_card_quick_add_saved,
+                                    saved.name,
+                                )
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
         )
     }
 
@@ -1075,6 +1271,7 @@ fun ReaderScreen(
                     .verticalScroll(rememberScrollState())
             ) {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = editContent,
                     onValueChange = { editContent = it },
                     modifier = Modifier
@@ -1665,5 +1862,106 @@ private fun PlanEnrollChip(onClick: () -> Unit) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary
         )
+    }
+}
+/**
+ * 长按段落后的卡片类型选择：三张磨砂玻璃卡浮在模糊的阅读内容上。
+ *
+ * 面板本身透明（containerColor = Transparent），磨砂感来自卡片的半透明 surface
+ * 叠在「整页已高斯模糊」的内容上；不再用整块不透明的 sheet 盖住正文。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderCardActionChooser(
+    onDismiss: () -> Unit,
+    onCustomCloze: () -> Unit,
+    onCustomQa: () -> Unit,
+    onSentenceCard: () -> Unit,
+) {
+    GlassModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.Transparent,
+        scrimColor = Color.Black.copy(alpha = 0.24f),
+        dragHandle = null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 18.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                stringResource(com.ilyskyo.blancall.R.string.card_action_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            ReaderCardActionOption(
+                icon = AppIconKind.Stylus,
+                title = stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
+                onClick = onCustomCloze,
+            )
+            ReaderCardActionOption(
+                icon = AppIconKind.School,
+                title = stringResource(com.ilyskyo.blancall.R.string.card_action_qa),
+                onClick = onCustomQa,
+            )
+            ReaderCardActionOption(
+                icon = AppIconKind.Library,
+                title = stringResource(com.ilyskyo.blancall.R.string.card_kind_sentence),
+                onClick = onSentenceCard,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderCardActionOption(
+    icon: AppIconKind,
+    title: String,
+    onClick: () -> Unit,
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = SmoothRoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.66f),
+        backdrop = false,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(
+                    kind = icon,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                    contentDescription = null,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            AppIcon(
+                kind = AppIconKind.ChevronRight,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                contentDescription = null,
+            )
+        }
     }
 }

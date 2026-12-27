@@ -74,6 +74,7 @@ import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.DailyTrendChart
 import com.ilyskyo.blancall.ui.common.GaugeProgress
 import com.ilyskyo.blancall.ui.common.GlassButton
@@ -293,7 +294,7 @@ fun StudyTaskDetailScreen(navController: NavController, articleId: Long) {
 
             if (!dataReady) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else if (article == null || task == null) {
                 DetailMissing(onBack = { navController.popBackStack() })
@@ -463,6 +464,7 @@ private fun DetailSection(index: Int, content: @Composable () -> Unit) {
 @Composable
 private fun DetailHeroCard(task: FlowTask, startedAt: Long?, now: Long) {
     val accent = phaseAccent(task.phase)
+    val ink = phaseInk(task.phase)
     val paused = task.phase == StudyFlow.Phase.PAUSED
     GlassCard(
         modifier = Modifier
@@ -485,7 +487,8 @@ private fun DetailHeroCard(task: FlowTask, startedAt: Long?, now: Long) {
                 Spacer(Modifier.width(8.dp))
                 SurfacePill(
                     text = stringResource(if (paused) R.string.plan_paused else R.string.flow_summary_active),
-                    color = accent
+                    color = accent,
+                    ink = ink
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -495,7 +498,7 @@ private fun DetailHeroCard(task: FlowTask, startedAt: Long?, now: Long) {
                     if (task.state.reviewCount <= 0) "—" else "${(task.retention * 100).toInt()}%",
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent
+                    color = ink
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -510,7 +513,7 @@ private fun DetailHeroCard(task: FlowTask, startedAt: Long?, now: Long) {
                         phaseHeadline(task),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
-                        color = accent
+                        color = ink
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -566,14 +569,15 @@ private fun DetailAdviceCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SurfacePill(
                     text = stringResource(R.string.flow_detail_advice_label),
-                    color = hue.accent
+                    color = hue.accent,
+                    ink = hue.ink
                 )
                 Spacer(Modifier.weight(1f))
                 if (note != null) {
                     Text(
                         note,
                         style = MaterialTheme.typography.labelSmall,
-                        color = hue.accent
+                        color = hue.ink
                     )
                 }
             }
@@ -940,7 +944,7 @@ private fun DetailScheduleCard(
                     Text(
                         stringResource(if (paused) R.string.flow_resume else R.string.flow_pause),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (paused) Macaron.continueP().accent else MaterialTheme.colorScheme.error
+                        color = if (paused) Macaron.continueP().ink else MaterialTheme.colorScheme.error
                     )
                 }
             }

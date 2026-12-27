@@ -7,7 +7,6 @@ package com.ilyskyo.blancall.ui.statistics
 import com.ilyskyo.blancall.ui.common.MotionFade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,11 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,17 +57,23 @@ import androidx.compose.ui.unit.sp
 import com.ilyskyo.blancall.algorithm.AchievementManager
 import com.ilyskyo.blancall.algorithm.ForgettingPredictor
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
-import kotlinx.coroutines.flow.first
 import com.ilyskyo.blancall.ui.theme.Macaron
 import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.MemoryDecayChart
 import com.ilyskyo.blancall.ui.common.RadarChart
 import com.ilyskyo.blancall.ui.common.pressClick
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 
-import java.time.LocalDate
 
 import java.util.Locale
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import kotlinx.coroutines.flow.first
+import java.time.LocalDate
 
 // ── 卡片入场动画包装 ──
 @Composable
@@ -558,6 +559,7 @@ internal fun TodayGoalCard(
             title = { Text(stringResource(com.ilyskyo.blancall.R.string.custom_goal_title)) },
             text = {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = customGoalInput,
                     onValueChange = { input ->
                         customGoalInput = input.filter { it.isDigit() }.take(3)
@@ -614,8 +616,6 @@ internal fun ForgettingPredictionCard(
     predictions: List<ForgettingPredictor.Prediction>,
     adaptiveIds: Set<Long> = emptySet(),
     dueTotal: Int = predictions.size,
-    anchorArticleId: Long = 0L,
-    onPracticeButtonPlaced: (Long, Rect) -> Unit = { _, _ -> },
     onPractice: (Long) -> Unit
 ) {
     // 当前展开的 articleId；同一时间只展开一条
@@ -742,15 +742,6 @@ internal fun ForgettingPredictionCard(
                             ) {
                                 TextButton(
                                     onClick = { onPractice(p.articleId) },
-                                    modifier = if (p.articleId == anchorArticleId) {
-                                        Modifier.onGloballyPositioned { coords ->
-                                            val pos = coords.positionInWindow()
-                                            onPracticeButtonPlaced(
-                                                p.articleId,
-                                                Rect(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
-                                            )
-                                        }
-                                    } else Modifier,
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                                 ) {
                                     Text("${stringResource(com.ilyskyo.blancall.R.string.go_practice)} ›",
@@ -1142,8 +1133,8 @@ private fun AchievementBadgeItem(
             Text(
                 progressLine,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 8.sp,
-                color = c.onSurfaceVariant.copy(alpha = 0.6f),
+                fontSize = 10.sp,
+                color = c.onSurfaceVariant.copy(alpha = 0.7f),
                 maxLines = 1
             )
         } else if (earnedAt != null && earnedAt > 0L) {
@@ -1153,7 +1144,7 @@ private fun AchievementBadgeItem(
             Text(
                 stringResource(com.ilyskyo.blancall.R.string.achievement_earned_on, earnedOnText(earnedAt)),
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 8.sp,
+                fontSize = 10.sp,
                 color = c.onSurfaceVariant.copy(alpha = 0.7f),
                 maxLines = 1
             )

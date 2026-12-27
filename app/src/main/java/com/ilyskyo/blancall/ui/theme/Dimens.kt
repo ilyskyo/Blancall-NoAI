@@ -22,4 +22,10 @@ object Dimens {
     val radiusSm = 12.dp   // 对齐 BlancallShapes.extraSmall
     val radiusMd = 16.dp
     val radiusLg = 24.dp
+
+    /** 卡片级圆角：首页卡 / 列表卡共用（超椭圆 20dp，同 HOME_CARD_SHAPE） */
+    val radiusCard = 20.dp
+
+    /** 控件级圆角：玻璃按钮 / 搜索框 / 设置行卡（超椭圆 14dp） */
+    val radiusPanel = 14.dp
 }

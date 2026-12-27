@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -64,6 +66,11 @@ import com.ilyskyo.blancall.algorithm.ClozeTokens
 import com.ilyskyo.blancall.algorithm.ContentFingerprint
 import com.ilyskyo.blancall.algorithm.RangeOps
 import com.ilyskyo.blancall.algorithm.SentenceSplitter
+import com.ilyskyo.blancall.algorithm.TableCodec
+import com.ilyskyo.blancall.algorithm.TableData
+import com.ilyskyo.blancall.algorithm.TableLayout
+import com.ilyskyo.blancall.ui.common.TableArticleGrid
+import com.ilyskyo.blancall.ui.common.tableModelOf
 import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.CustomClozeStore
@@ -82,6 +89,8 @@ import com.ilyskyo.blancall.ui.common.HapticTier
 import com.ilyskyo.blancall.ui.common.rememberHaptic
 import com.ilyskyo.blancall.ui.common.PressTier
 import com.ilyskyo.blancall.ui.common.combinedPress
+import com.ilyskyo.blancall.ui.practice.ModeGlyph
+import com.ilyskyo.blancall.ui.practice.ModeGlyphIcon
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,7 +120,8 @@ fun CustomClozeEditScreen(
     navController: NavController,
     articleId: Long,
     configId: Long = -1L,
-    pick: Boolean = false
+    pick: Boolean = false,
+    initialSelection: IntRange? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -120,6 +130,8 @@ fun CustomClozeEditScreen(
     val scope = rememberCoroutineScope()
     var article by remember { mutableStateOf<Article?>(null) }
     var notFound by remember { mutableStateOf(false) }
+    // 表格文章：自定义挖空编辑器以表格形式渲染（反向默写不支持表格）
+    val tableModel = remember(article?.id, article?.tableData, article?.content) { tableModelOf(article) }
 
     // 目标练习模式（配置与模式绑定）
     var clozeMode by rememberSaveable { mutableStateOf("WORD") }
@@ -138,6 +150,8 @@ fun CustomClozeEditScreen(
     var existingConfigs by remember { mutableStateOf<List<CustomClozeStore.CustomConfig>>(emptyList()) }
     // 未保存改动：返回（含系统返回）先弹确认，防误触丢失
     var dirty by rememberSaveable { mutableStateOf(false) }
+    // 从阅读页长按段落进入时，定位到预选的第一句（只滚一次，后续编辑不抢滚动）
+    var focusSentence by remember { mutableIntStateOf(-1) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     // 「点按选中挖空 / 长按切换粒度」一次性指引圈的锚点（正文第一句）
@@ -246,6 +260,23 @@ fun CustomClozeEditScreen(
                 }
                 hashMismatch = cfg.contentHash != null && cfg.contentHash != ContentFingerprint.md5Hex(art.content)
                 editSeq++
+            }
+        }
+        // 阅读页长按段落进入新建配置：默认选中该段覆盖的句子（全句复句级），
+        // 用户进入后可直接保存或调整，不必在长文里重新找那几句。
+        if (!snapshotApplied && configId <= 0L && initialSelection != null) {
+            val first = initialSelection.first.coerceAtLeast(0)
+            val last = initialSelection.last.coerceAtMost(sentences.lastIndex)
+            if (first <= last) {
+                for (s in first..last) {
+                    if (sentences[s].isBlank()) continue
+                    selected.getOrPut(s) { mutableStateListOf() }.add(0 until sentences[s].length)
+                }
+                if (selected.isNotEmpty()) {
+                    dirty = true
+                    editSeq++
+                    focusSentence = first
+                }
             }
         }
     }
@@ -529,8 +560,10 @@ fun CustomClozeEditScreen(
             Spacer(Modifier.height(12.dp))
 
             // ── 模式选择 chips（自定义即预览：切换即改变编辑语义与空样式）──
-            ModeChipRow(current = clozeMode, onChange = { next ->
+            ModeChipRow(current = clozeMode, tableArticle = tableModel != null, onChange = { next ->
                 if (next == clozeMode) return@ModeChipRow
+                // 表格文章不支持反向默写（chip 已置灰，这里兜底）
+                if (next == "REVERSE" && tableModel != null) return@ModeChipRow
                 if (selected.values.any { it.isNotEmpty() }) {
                     pendingMode = next
                     showModeSwitchConfirm = true
@@ -545,6 +578,76 @@ fun CustomClozeEditScreen(
                 Spacer(Modifier.height(24.dp))
                 Text(stringResource(com.ilyskyo.blancall.R.string.article_missing_deleted),
                     color = MaterialTheme.colorScheme.error)
+            } else if (article != null && tableModel != null) {
+                // 表格文章：以表格形式编辑挖空（每格内按句选 token，语义与列表版完全一致）
+                val articleContent = article?.content.orEmpty()
+                val sentences = remember(article?.id, articleContent) {
+                    SentenceSplitter.split(articleContent)
+                }
+                val spans = remember(tableModel) { TableCodec.linearize(tableModel).spans }
+                val cellToSpan = remember(spans) { spans.mapIndexed { i, sp -> (sp.row to sp.col) to i }.toMap() }
+                val sentenceCells = remember(articleContent, tableModel) {
+                    TableLayout.sentenceCellIndices(articleContent, tableModel)
+                }
+                val byCell = remember(sentenceCells, spans.size) {
+                    TableLayout.sentencesByCell(sentenceCells, spans.size)
+                }
+                // 全局空序号偏移（与列表版同一口径：按句序累计已选空数）
+                val offsets = IntArray(sentences.size)
+                run {
+                    var acc = 0
+                    for (i in sentences.indices) {
+                        offsets[i] = acc
+                        acc += RangeOps.mergeRanges(selected[i]?.toList() ?: emptyList()).size
+                    }
+                }
+                fun toggleFor(sIdx: Int, range: IntRange) {
+                    toggleHaptic()
+                    pushUndo()
+                    val list = selected.getOrPut(sIdx) { mutableStateListOf() }
+                    val hit = list.firstOrNull { it.first <= range.last && range.first <= it.last }
+                    if (hit != null) list.remove(hit) else list.add(range)
+                    dirty = true
+                    editSeq++
+                }
+                fun explodeFor(sIdx: Int) {
+                    longPressHaptic()
+                    pushUndo()
+                    if (clozeMode == "WORD") levels[sIdx] = (levels[sIdx] + 1) % 4
+                    dirty = true
+                    editSeq++
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    TableArticleGrid(
+                        table = tableModel,
+                        modifier = Modifier.fillMaxWidth(),
+                        minColumnDp = 96.dp,
+                        maxColumnDp = 280.dp,
+                    ) { row, col, _, _ ->
+                        val spanIdx = cellToSpan[row to col] ?: -1
+                        val cellSentences = if (spanIdx >= 0) byCell.getOrElse(spanIdx) { emptyList() } else emptyList()
+                        if (cellSentences.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                cellSentences.forEach { sIdx ->
+                                    SentenceTokenFlow(
+                                        sentence = sentences[sIdx],
+                                        level = levels.getOrElse(sIdx) { 0 },
+                                        mode = clozeMode,
+                                        selectedRanges = selected[sIdx]?.toList() ?: emptyList(),
+                                        blankIndexOffset = offsets[sIdx],
+                                        onToggle = { range -> toggleFor(sIdx, range) },
+                                        onExplode = { explodeFor(sIdx) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(32.dp))
+                }
             } else if (article != null) {
                 // article 是 by 委托属性，无法智能转换；先取值再进 remember，避免捕获外层可空变量
                 val articleContent = article?.content.orEmpty()
@@ -554,6 +657,11 @@ fun CustomClozeEditScreen(
                 // 全局空序号偏移：按句序累计前文已选空数（预览编号与练习一致）
                 var blankOffset = 0
                 val listState = rememberLazyListState()
+                LaunchedEffect(sentences.size, focusSentence) {
+                    if (focusSentence in 1 until sentences.size) {
+                        listState.scrollToItem(focusSentence)
+                    }
+                }
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
@@ -741,19 +849,35 @@ private data class ClozeEditSnapshot(
  */
 internal fun shouldPersistEditorSnapshot(editSeq: Int): Boolean = editSeq > 0
 
-/** 模式切换 chips（自定义即预览：三选一） */
+/** 模式切换 chips（自定义即预览：三选一；图形用练习模式同款自绘 glyph，不借 emoji） */
 @Composable
-private fun ModeChipRow(current: String, onChange: (String) -> Unit) {
+private fun ModeChipRow(current: String, tableArticle: Boolean = false, onChange: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
             "SENTENCE" to stringResource(com.ilyskyo.blancall.R.string.chip_sentence),
             "WORD" to stringResource(com.ilyskyo.blancall.R.string.chip_word),
             "REVERSE" to stringResource(com.ilyskyo.blancall.R.string.chip_reverse)
         ).forEach { (m, label) ->
+            val chipEnabled = !(tableArticle && m == "REVERSE")
+            val glyph = when (m) {
+                "WORD" -> ModeGlyph.WORD
+                "REVERSE" -> ModeGlyph.REVERSE
+                else -> ModeGlyph.SENTENCE
+            }
+            val selected = current == m
             FilterChip(
-                selected = current == m,
-                onClick = { onChange(m) },
+                selected = selected,
+                onClick = { if (chipEnabled) onChange(m) },
+                enabled = chipEnabled,
                 label = { Text(label) },
+                leadingIcon = {
+                    ModeGlyphIcon(
+                        glyph = glyph,
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconSize = 16.dp,
+                    )
+                },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -781,18 +905,6 @@ private fun SentenceEditCard(
     onExplode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = when (mode) {
-        // 句子/反向模式：单位固定为复句（无炸）
-        "SENTENCE", "REVERSE" -> listOf(ClozeTokens.EditToken(sentence, 0 until sentence.length))
-        else -> ClozeTokens.tokensFor(sentence, level)
-    }
-    val merged = RangeOps.mergeRanges(selectedRanges)
-    // 长按拆词统一带触感反馈
-    val confirmHaptic = rememberConfirmHaptic()
-
-    fun isSelectedRange(range: IntRange): Boolean =
-        merged.any { it.first <= range.first && range.last <= it.last }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -821,106 +933,146 @@ private fun SentenceEditCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(6.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            tokens.forEach { token ->
-                // 挖空单位是 token 的**实义区间**：分句级会剥掉尾部标点，标点 token 不自成空
-                val blankRange = token.blankRange
-                val selectedNow = token.selectable && isSelectedRange(blankRange)
-                when {
-                    // ── 句子挖空预览：[N] 徽章 + 下划线（SentenceClozeContent 同款）──
-                    selectedNow && mode == "SENTENCE" -> {
-                        val globalN = blankIndexOffset + merged.indexOfFirst { it.first <= token.range.first && token.range.last <= it.last } + 1
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "[$globalN]",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .clip(SmoothRoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                "＿".repeat(sentence.length.coerceIn(2, 10)),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(SmoothRoundedCornerShape(6.dp))
-                                    .combinedPress(tier = PressTier.Icon, onClick = { onToggle(blankRange) })
-                                    .padding(horizontal = 2.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    // ── 反向默写预览：分句卡片「N. 挖一词」（DictationClauseCard 同款）──
-                    selectedNow && mode == "REVERSE" -> {
-                        val globalN = blankIndexOffset + merged.indexOfFirst { it.first <= token.range.first && token.range.last <= it.last } + 1
+        SentenceTokenFlow(
+            sentence = sentence,
+            level = level,
+            mode = mode,
+            selectedRanges = selectedRanges,
+            blankIndexOffset = blankIndexOffset,
+            onToggle = onToggle,
+            onExplode = onExplode,
+        )
+    }
+}
+
+/**
+ * 单句的 token 流（无卡片外壳）：列表版放在 [SentenceEditCard] 里，表格版直接放进单元格。
+ * 两处共用同一套选择 / 预览语义，保证「表格里选的空」与「列表里选的空」完全等价。
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SentenceTokenFlow(
+    sentence: String,
+    level: Int,
+    mode: String,
+    selectedRanges: List<IntRange>,
+    blankIndexOffset: Int,
+    onToggle: (IntRange) -> Unit,
+    onExplode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = when (mode) {
+        // 句子/反向模式：单位固定为复句（无炸）
+        "SENTENCE", "REVERSE" -> listOf(ClozeTokens.EditToken(sentence, 0 until sentence.length))
+        else -> ClozeTokens.tokensFor(sentence, level)
+    }
+    val merged = RangeOps.mergeRanges(selectedRanges)
+    // 长按拆词统一带触感反馈
+    val confirmHaptic = rememberConfirmHaptic()
+
+    fun isSelectedRange(range: IntRange): Boolean =
+        merged.any { it.first <= range.first && range.last <= it.last }
+
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        tokens.forEach { token ->
+            // 挖空单位是 token 的**实义区间**：分句级会剥掉尾部标点，标点 token 不自成空
+            val blankRange = token.blankRange
+            val selectedNow = token.selectable && isSelectedRange(blankRange)
+            when {
+                // ── 句子挖空预览：[N] 徽章 + 下划线（SentenceClozeContent 同款）──
+                selectedNow && mode == "SENTENCE" -> {
+                    val globalN = blankIndexOffset + merged.indexOfFirst { it.first <= token.range.first && token.range.last <= it.last } + 1
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "$globalN. " + BlancallGenerator.blankOneWordInClause(sentence),
+                            "[$globalN]",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier
+                                .clip(SmoothRoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "＿".repeat(sentence.length.coerceIn(2, 10)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(SmoothRoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .combinedPress(tier = PressTier.Card, onClick = { onToggle(blankRange) })
-                                .padding(10.dp)
-                        )
-                    }
-                    // ── 字词挖空预览：高亮空框（宽度 = 实义字数）──
-                    selectedNow -> {
-                        Box(
-                            modifier = Modifier
                                 .clip(SmoothRoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                    SmoothRoundedCornerShape(6.dp)
-                                )
-                                .combinedPress(tier = PressTier.Icon, onClick = { onToggle(blankRange) }, onLongClick = { confirmHaptic(); onExplode() })
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "＿".repeat(
-                                    (blankRange.last - blankRange.first + 1).coerceIn(1, 6)
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp
-                            )
-                        }
-                    }
-                    // ── 标点 / 空白：正文的一部分，点它没有反应，也永远不会被挖掉 ──
-                    !token.selectable -> {
-                        Text(
-                            token.text,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    // ── 未选中原文 token ──
-                    else -> {
-                        Text(
-                            token.text,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .clip(SmoothRoundedCornerShape(6.dp))
-                                .combinedPress(
-                                    tier = PressTier.Icon,
-                                    onClick = { onToggle(blankRange) },
-                                    onLongClick = { confirmHaptic(); if (mode == "WORD") onExplode() }
-                                )
+                                .combinedPress(tier = PressTier.Icon, onClick = { onToggle(blankRange) })
                                 .padding(horizontal = 2.dp, vertical = 4.dp)
                         )
                     }
+                }
+                // ── 反向默写预览：分句卡片「N. 挖一词」（DictationClauseCard 同款）──
+                selectedNow && mode == "REVERSE" -> {
+                    val globalN = blankIndexOffset + merged.indexOfFirst { it.first <= token.range.first && token.range.last <= it.last } + 1
+                    Text(
+                        "$globalN. " + BlancallGenerator.blankOneWordInClause(sentence),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(SmoothRoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .combinedPress(tier = PressTier.Card, onClick = { onToggle(blankRange) })
+                            .padding(10.dp)
+                    )
+                }
+                // ── 字词挖空预览：高亮空框（宽度 = 实义字数）──
+                selectedNow -> {
+                    Box(
+                        modifier = Modifier
+                            .clip(SmoothRoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                SmoothRoundedCornerShape(6.dp)
+                            )
+                            .combinedPress(tier = PressTier.Icon, onClick = { onToggle(blankRange) }, onLongClick = { confirmHaptic(); onExplode() })
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "＿".repeat(
+                                (blankRange.last - blankRange.first + 1).coerceIn(1, 6)
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+                }
+                // ── 标点 / 空白：正文的一部分，点它没有反应，也永远不会被挖掉 ──
+                !token.selectable -> {
+                    Text(
+                        token.text,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // ── 未选中原文 token ──
+                else -> {
+                    Text(
+                        token.text,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clip(SmoothRoundedCornerShape(6.dp))
+                            .combinedPress(
+                                tier = PressTier.Icon,
+                                onClick = { onToggle(blankRange) },
+                                onLongClick = { confirmHaptic(); if (mode == "WORD") onExplode() }
+                            )
+                            .padding(horizontal = 2.dp, vertical = 4.dp)
+                    )
                 }
             }
         }

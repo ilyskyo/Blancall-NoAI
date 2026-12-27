@@ -31,6 +31,7 @@ import com.ilyskyo.blancall.algorithm.TagOps
 import com.ilyskyo.blancall.data.model.Tag
 import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 
 /**
  * 标签编辑面板（新建 / 编辑共用）：名称输入 + [TagColorPicker]（色环 + 套装）+ 保存。
@@ -75,6 +76,7 @@ fun TagEditorSheet(
             Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
+                colors = appOutlinedTextFieldColors(),
                 value = name,
                 onValueChange = {
                     name = it

@@ -26,6 +26,8 @@ import com.ilyskyo.blancall.algorithm.SectionSplitter
 import com.ilyskyo.blancall.algorithm.SentencePracticeRatings
 import com.ilyskyo.blancall.algorithm.SentenceSplitter
 import com.ilyskyo.blancall.algorithm.SentenceSelector
+import com.ilyskyo.blancall.algorithm.TableCodec
+import com.ilyskyo.blancall.algorithm.TableLayout
 import com.ilyskyo.blancall.algorithm.WeaknessMath
 import com.ilyskyo.blancall.data.model.AnsweredBlank
 import com.ilyskyo.blancall.data.model.Article
@@ -345,6 +347,24 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
 
     // 当前已加载的文章 id（幂等保护：旋转重建不重复加载，避免清空答案/重生成题目）
     private var loadedArticleId: Long? = null
+
+    /** 当前文章是表格文章（反向默写 / 跨文不支持，段落与句级聚焦强制整篇） */
+    private val isTableArticle: Boolean
+        get() = _article.value?.isTable == true
+
+    /**
+     * 表格文章里参与背诵的句子下标（排除表头行与首列）；非表格 / 无表头返回 null = 不限制。
+     *
+     * 表头是列名（「知识点 / 内容 / 要点」），首列是行名（「光合作用」），挖掉之后表格在
+     * 练习页只剩编号空框，用户既看不出这一列是什么，也失去了表格最重要的结构提示。
+     */
+    private fun tableBodySentences(content: String): Set<Int>? {
+        val art = _article.value ?: return null
+        if (!art.isTable) return null
+        val table = TableCodec.decode(art.tableData) ?: return null
+        return TableLayout.bodySentenceIndices(content, table)
+    }
+
     private var loadedArticleIds: List<Long>? = null
 
     /** 当前文章的所有练习记录（用于构建错误画像） */
@@ -469,7 +489,14 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
                         val file = getApplication<Application>().filesDir.resolve("practice_state_${articleId}.json")
                         if (file.exists()) {
                             val json = org.json.JSONObject(file.readText())
-                            PracticeState(
+                            // 旧切句口径的进行中现场不能套到规范句索引上：迁移前备份保留，恢复时直接忽略。
+                            if (json.optInt(
+                                    "sentenceKeySchema",
+                                    0,
+                                ) < com.ilyskyo.blancall.data.repository.SentenceSchemaMigration.CURRENT_SCHEMA
+                            ) {
+                                null
+                            } else PracticeState(
                                 articleId = json.optLong("articleId", articleId),
                                 mode = json.optString("mode", ""),
                                 status = try { PracticeStatus.valueOf(json.optString("status", "IN_PROGRESS")) }
@@ -522,14 +549,16 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
                 savedState != null && savedState.focusSentence >= 0 -> savedState.focusSentence
                 else -> -1
             }
-            val focus = if (focusSentenceToUse >= 0) {
+            val focus = if (focusSentenceToUse >= 0 && art.tableData.isBlank()) {
                 PracticeContentOps.focusWindow(art.content, focusSentenceToUse)
             } else null
             activeFocusWindow = focus
             _focusWindowActive.value = focus != null
             // 应用恢复的练习进度（mode 必须在 _totalBlanks 计算前恢复，因为后者依赖前者）
             if (savedState != null) {
-                val restoredMode = try { BlancallMode.valueOf(savedState.mode) } catch (_: Exception) { null }
+                val restoredRaw = try { BlancallMode.valueOf(savedState.mode) } catch (_: Exception) { null }
+                // 表格文章的历史/异常现场若是反向默写，不恢复（改走正常重新生成）
+                val restoredMode = restoredRaw?.takeUnless { it == BlancallMode.REVERSE && art.isTable }
                 if (restoredMode != null) {
                     _mode.value = restoredMode
                     when (restoredMode) {
@@ -643,6 +672,11 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
             // 应用初始段落模式（薄弱集训等入口）：必须在生成挖空前应用，
             // 否则 regenerateCloze 会基于默认 FULL 模式生成全文
             when {
+                // 表格文章强制整篇（表格渲染要求 effectiveContent 与全文线性正文一致）
+                art.isTable -> {
+                    _sectionMode.value = SectionMode.FULL
+                    _selectedSections.value = secs.map { it.index }.toSet()
+                }
                 // 聚焦时不按段落生成（内容由 activeFocusWindow 决定，见 generationScope），
                 // 但把段落状态摆成「已选该句所在段」，让用户打开段落面板时看到的选中项与眼前练的内容大致对应
                 focus != null -> {
@@ -699,6 +733,12 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
             }
             if (articles.isEmpty()) {
                 // 所选文章全部不存在（已被删除）：进入错误态，避免无限"正在生成挖空"
+                _article.value = null
+                _loadFailed.value = true
+                return@launch
+            }
+            // 跨文复习不支持表格文章（入口已置灰，这里兜底防止直达路由）
+            if (articles.any { it.isTable }) {
                 _article.value = null
                 _loadFailed.value = true
                 return@launch
@@ -814,6 +854,8 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setMode(newMode: BlancallMode) {
+        // 表格文章不支持反向默写（入口已置灰，这里兜底防止直达路由）
+        if (newMode == BlancallMode.REVERSE && _article.value?.isTable == true) return
         _mode.value = newMode
         _totalBlanks.value = when (newMode) {
             BlancallMode.SENTENCE -> _sentenceCloze.value?.blanks?.size ?: 0
@@ -854,6 +896,7 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
         )
 
     fun setSectionMode(mode: SectionMode) {
+        if (isTableArticle) return
         // 用户显式改段落模式即视为放弃句级聚焦，否则会「面板里全选、实际仍只练那一小块」
         clearFocusWindow()
         _sectionMode.value = mode
@@ -872,6 +915,7 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleSection(sectionIndex: Int) {
+        if (isTableArticle) return
         clearFocusWindow()
         val current = _selectedSections.value.toMutableSet()
         if (current.contains(sectionIndex)) {
@@ -886,6 +930,7 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectAllSections() {
+        if (isTableArticle) return
         clearFocusWindow()
         val all = _sections.value.map { it.index }.toSet()
         // 已全选 → 取消全选（保留第一个，避免无段落可用）；否则全选
@@ -967,6 +1012,11 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
     )
 
     private fun generationScope(content: String, secs: List<SectionSplitter.Section>): GenerationScope {
+        // 表格文章：挖空映射按「整篇线性正文 → 单元格」对齐，段落选择/句级聚焦会让 effectiveContent 变成子集，
+        // 句子坐标与单元格就错位了 —— 统一强制整篇（UI 也把段落入口收起来）。
+        if (_article.value?.isTable == true) {
+            return GenerationScope(content, secs, secs.map { it.index }.toSet())
+        }
         val focus = activeFocusWindow
         return if (focus != null) {
             GenerationScope(focus.section.text, listOf(focus.section), setOf(focus.section.index))
@@ -1062,14 +1112,23 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
             try {
                 withContext(Dispatchers.Default) {
                     val errorProfile = errorProfileFor(recordsSnapshot).rebasedForFocus()
+                    val bodySentences = tableBodySentences(effectiveContent)
+                    // 表格：到期复习的句子集合也要与「表头 / 首列不挖」求交集，
+                    // 否则到期句恰好落在表头时，表格又会被挖成一张空网格
+                    val sentenceFocus = when {
+                        bodySentences == null -> dueFocus
+                        dueFocus == null -> bodySentences
+                        else -> dueFocus.intersect(bodySentences).takeIf { it.isNotEmpty() } ?: bodySentences
+                    }
                     sentenceResult = BlancallGenerator.generateSentenceCloze(
                         effectiveContent, errorProfile = errorProfile, strategy = strat,
-                        focusSentenceIndices = dueFocus,
+                        focusSentenceIndices = sentenceFocus,
                     )
                     wordResult = BlancallGenerator.generateWordCloze(
-                        effectiveContent, errorProfile = errorProfile, strategy = strat, classicalMode = classical
+                        effectiveContent, errorProfile = errorProfile, strategy = strat,
+                        classicalMode = classical, focusSentenceIndices = bodySentences
                     )
-                    dictationResult = BlancallGenerator.generateDictation(effectiveContent)
+                    dictationResult = if (articleSnapshot.isTable) null else BlancallGenerator.generateDictation(effectiveContent)
                     anchors = buildSentenceAnchors(content, effectiveContent, scope.sections, scope.selected)
                 }
             } catch (e: Exception) {
@@ -1219,6 +1278,8 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
     private fun applyCustomPractice(blanks: List<CustomClozeStore.BlankSpec>, modeStr: String = "WORD"): Boolean {
         val content = _article.value?.content ?: return false
         if (content.isBlank() || blanks.isEmpty()) return false
+        // 表格文章不支持反向默写配置（编辑器已置灰，这里兜底）
+        if (modeStr == "REVERSE" && _article.value?.isTable == true) return false
         val sentences = SentenceSplitter.split(content)
 
         // 合并相邻/重叠区间并过滤越界（统一口径 RangeOps.normalizeClampedRanges；
@@ -1336,7 +1397,8 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
                     val errorProfile = errorProfileFor(recordsSnapshot)
                     result = BlancallGenerator.generateWordCloze(
                         effectiveContent, count = count, errorProfile = errorProfile,
-                        strategy = strat, classicalMode = classical
+                        strategy = strat, classicalMode = classical,
+                        focusSentenceIndices = tableBodySentences(effectiveContent)
                     )
                     anchors = buildSentenceAnchors(content, effectiveContent, scope.sections, scope.selected)
                 }
@@ -1944,7 +2006,8 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
                         withContext(Dispatchers.Default) {
                             val errorProfile = errorProfileFor(recordsSnapshot).rebasedForFocus()
                             result = BlancallGenerator.generateSentenceCloze(
-                                effectiveContent, errorProfile = errorProfile, strategy = strat
+                                effectiveContent, errorProfile = errorProfile, strategy = strat,
+                                focusSentenceIndices = tableBodySentences(effectiveContent)
                             )
                         }
                         _sentenceCloze.value = result
@@ -1956,7 +2019,8 @@ class PracticeViewModel(application: Application) : AndroidViewModel(application
                             val errorProfile = errorProfileFor(recordsSnapshot).rebasedForFocus()
                             result = BlancallGenerator.generateWordCloze(
                                 effectiveContent, count = _wordBlankCount.value,
-                                errorProfile = errorProfile, strategy = strat, classicalMode = classical
+                                errorProfile = errorProfile, strategy = strat, classicalMode = classical,
+                                focusSentenceIndices = tableBodySentences(effectiveContent)
                             )
                         }
                         _wordCloze.value = result

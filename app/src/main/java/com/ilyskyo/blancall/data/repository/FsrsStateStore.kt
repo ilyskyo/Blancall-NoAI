@@ -77,6 +77,10 @@ class FsrsStateStore private constructor(private val file: File) {
     @Volatile
     private var fromNewerVersion = false
 
+    /** 盘上句子键 schema（2 = 规范句）。老文件未迁移成功时保持 1 ⇒ 拒绝写盘与孤儿清理。 */
+    @Volatile
+    private var sentenceKeySchema: Int = CURRENT_SENTENCE_SCHEMA
+
     /**
      * 读盘失败标记：主文件与 .bak **都**读不出来时为 true ⇒ 拒绝后续写盘。
      *
@@ -106,7 +110,10 @@ class FsrsStateStore private constructor(private val file: File) {
          * 本版本会照写不误 —— 每条卡片状态都按整本重写，新版认识的字段就这样被抹平。
          * 现在写侧带版本、读侧高于本版本就拒绝写盘（见 [StoreVersion]）。
          */
-        const val CURRENT_VERSION = 3
+        const val CURRENT_VERSION = 4
+
+        /** 规范句键 schema：2 = 2026-12-15 规范切句与折叠文本；旧键文件为 1。 */
+        const val CURRENT_SENTENCE_SCHEMA = SentenceSchemaMigration.CURRENT_SCHEMA
 
         /** 版本键名：与卡片键的命名空间不冲突（卡片键要么是数字、要么以 s: 开头，都不是对象值） */
         private const val VERSION_KEY = "version"
@@ -158,9 +165,12 @@ class FsrsStateStore private constructor(private val file: File) {
         val pausedArticles: Map<Long, StudyFlow.Pause>,
         val enrolledArticles: Map<Long, Long>,
         val fromNewerVersion: Boolean,
+        val sentenceKeySchema: Int = CURRENT_SENTENCE_SCHEMA,
     )
 
     private fun load(fallbackToBackup: Boolean = true) {
+        // 统一口径迁移必须先于任何旧键被解析：迁移器直接读写磁盘文件，失败时保留旧文件。
+        runCatching { SentenceSchemaMigration.ensureMigrated(file.parentFile!!) }
         val bak = File(file.parentFile, file.name + ".bak")
         try {
             if (!file.exists()) {
@@ -216,7 +226,7 @@ class FsrsStateStore private constructor(private val file: File) {
         }
     }
 
-    private fun emptySnapshot() = ParsedSnapshot(emptyMap(), emptyMap(), emptyMap(), emptyMap(), false)
+    private fun emptySnapshot() = ParsedSnapshot(emptyMap(), emptyMap(), emptyMap(), emptyMap(), false, CURRENT_SENTENCE_SCHEMA)
 
     /** 在锁内整体替换四张表：并发 save 只能看到「换入前」或「换入后」的完整快照 */
     private fun applySnapshot(snapshot: ParsedSnapshot) {
@@ -230,6 +240,7 @@ class FsrsStateStore private constructor(private val file: File) {
             enrolledArticles.clear()
             enrolledArticles.putAll(snapshot.enrolledArticles)
             fromNewerVersion = snapshot.fromNewerVersion
+            sentenceKeySchema = snapshot.sentenceKeySchema
         }
     }
 
@@ -241,6 +252,8 @@ class FsrsStateStore private constructor(private val file: File) {
      * 半灌入的表写回磁盘。
      */
     suspend fun reload() {
+        SentenceSchemaMigration.invalidate(file.parentFile!!)
+        SentenceSchemaMigration.ensureMigrated(file.parentFile!!)
         withContext(Dispatchers.IO) {
             loadLatch.await()
             // 必须持 persistLock：load() 是「读盘 → 解析 → 整体换入」，读盘与解析在锁外。
@@ -257,7 +270,13 @@ class FsrsStateStore private constructor(private val file: File) {
     /** 解析 JSON 并灌入内存状态（单条损坏不影响其余，逐键容忍；句子键与文章键按前缀分流） */
     private fun parseSnapshot(json: String): ParsedSnapshot {
         val obj = JSONObject(json)
-        val newer = StoreVersion.isFromNewerApp(obj.optInt(VERSION_KEY, 1), CURRENT_VERSION, "FsrsStateStore")
+        val diskVersion = obj.optInt(VERSION_KEY, 1)
+        val newer = StoreVersion.isFromNewerApp(diskVersion, CURRENT_VERSION, "FsrsStateStore")
+        // 老文件（version<4 且未带 schema 标记）在有文章库时按 schema 1 处理；
+        // 没有文章库的临时/单测目录（无旧键可映射）按当前口径处理，避免测试环境卡死拒写。
+        val schemaDefault = if (diskVersion >= CURRENT_VERSION) CURRENT_SENTENCE_SCHEMA
+        else if (File(file.parentFile, "articles.json").isFile) 1 else CURRENT_SENTENCE_SCHEMA
+        val parsedSchema = obj.optInt("sentenceKeySchema", schemaDefault)
         val parsedStates = HashMap<Long, FsrsEngine.CardState>()
         val parsedSentences = HashMap<String, FsrsEngine.CardState>()
         val parsedPauses = HashMap<Long, StudyFlow.Pause>()
@@ -302,7 +321,7 @@ class FsrsStateStore private constructor(private val file: File) {
                 parsedStates[id] = state
             }
         }
-        return ParsedSnapshot(parsedStates, parsedSentences, parsedPauses, parsedEnrolled, newer)
+        return ParsedSnapshot(parsedStates, parsedSentences, parsedPauses, parsedEnrolled, newer, parsedSchema)
     }
 
     /** 句子键合法性：`s:<数字articleId>:<非空hash>`，防止脏键污染句子表 */
@@ -344,6 +363,12 @@ class FsrsStateStore private constructor(private val file: File) {
 
     private fun persist() {
         try {
+            if (sentenceKeySchema < CURRENT_SENTENCE_SCHEMA) {
+                // 盘上还是旧切句口径且迁移没完成：此时按新键写盘会把旧句子进度当成旧口径
+                // 覆盖掉并冒充 schema 2，宁可拒写等下一次启动迁移成功。
+                Log.e("FsrsStateStore", "句子键口径尚未迁移（schema=$sentenceKeySchema），拒绝写盘")
+                return
+            }
             if (fromNewerVersion) {
                 // 盘上那份是更高版本写的：本版本不认识它的字段，整本重写会把那些字段抹平。
                 // 宁可停在「这次没存上」并留下日志，也不要静默改数据 —— 升级回来原文件还是完整的
@@ -357,7 +382,9 @@ class FsrsStateStore private constructor(private val file: File) {
                 return
             }
             file.parentFile?.mkdirs()
-            val json = JSONObject().put(VERSION_KEY, CURRENT_VERSION)
+            val json = JSONObject()
+                .put(VERSION_KEY, CURRENT_VERSION)
+                .put("sentenceKeySchema", CURRENT_SENTENCE_SCHEMA)
             states.forEach { (id, s) -> json.put(id.toString(), stateToJson(s)) }
             // 句子级状态与文章级同文件共存，键即命名空间（旧版本读非数值键时忽略）
             sentenceStates.forEach { (key, s) -> json.put(key, stateToJson(s)) }
@@ -388,6 +415,10 @@ class FsrsStateStore private constructor(private val file: File) {
             Log.e("FsrsStateStore", "保存 FSRS 状态失败", e)
         }
     }
+
+    /** 句子键已切到规范口径且未处于只读保护；孤儿清理前必须确认。 */
+    fun isSentenceSchemaReady(): Boolean =
+        sentenceKeySchema >= CURRENT_SENTENCE_SCHEMA && !fromNewerVersion && !loadFailed
 
     /** 获取某文章的记忆状态；未练习过返回 null */
     fun get(articleId: Long): FsrsEngine.CardState? = states[articleId]

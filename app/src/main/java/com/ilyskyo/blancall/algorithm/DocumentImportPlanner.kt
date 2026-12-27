@@ -293,14 +293,16 @@ object DocumentImportPlanner {
         if (content.isBlank()) return emptyList()
         val result = runCatching { BlancallGenerator.generateWordCloze(content) }.getOrNull()
             ?: return emptyList()
-        val spans = SentenceSplitter.splitWithPositions(content, treatNewlineAsSentence = true)
+        val spans = SentenceSplitter.splitWithPositions(content)
         if (spans.size != result.sentences.size) return emptyList()
         val rebuilt = mutableListOf<DocumentBlank>()
         spans.forEachIndexed { sIdx, span ->
             result.sentences[sIdx].blanks.forEach { blankIndex ->
                 val info = result.blanks.getOrNull(blankIndex) ?: return@forEach
-                val start = span.startIndex + info.position
-                val end = (start + info.originalChar.length).coerceAtMost(content.length)
+                // BlancallGenerator 的空位偏移是**规范句文本**内的偏移；
+                // DocumentBlank 要的是原文偏移，必须经 span 映射回去（软换行折叠后两者不同）。
+                val (start, endRaw) = span.rawRangeOfTextRange(info.position, info.position + info.originalChar.length)
+                val end = endRaw.coerceAtMost(content.length)
                 if (end > start) {
                     rebuilt += DocumentBlank(
                         start = start,

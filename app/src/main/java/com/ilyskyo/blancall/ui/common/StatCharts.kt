@@ -201,10 +201,10 @@ fun DailyTrendChart(
             val fmt = remember { DateTimeFormatter.ofPattern("M/d", Locale.getDefault()) }
             val today = LocalDate.now()
             Text(today.minusDays((total - 1).toLong()).format(fmt),
-                style = MaterialTheme.typography.labelSmall, color = labelColor, fontSize = 9.sp)
+                style = MaterialTheme.typography.labelSmall, color = labelColor, fontSize = 10.sp)
             Text(stringResource(com.ilyskyo.blancall.R.string.flow_group_today), style = MaterialTheme.typography.labelSmall,
                 color = if (dailyCounts.lastOrNull()?.let { it > 0 } == true) barColor else labelColor,
-                fontSize = 9.sp)
+                fontSize = 10.sp)
         }
     }
 }
@@ -318,7 +318,7 @@ fun CalendarHeatmap(
                     com.ilyskyo.blancall.R.plurals.calendar_range_total, total, total
                 ),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
     }
 }
 
@@ -336,7 +336,7 @@ private fun HeatmapLegend(emptyColor: Color, levels: List<Color>) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(stringResource(com.ilyskyo.blancall.R.string.heatmap_less), style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
         Spacer(Modifier.width(3.dp))
         (listOf(emptyColor) + levels).forEach { c ->
             Box(
@@ -348,7 +348,7 @@ private fun HeatmapLegend(emptyColor: Color, levels: List<Color>) {
             Spacer(Modifier.width(2.dp))
         }
         Text(stringResource(com.ilyskyo.blancall.R.string.more), style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
     }
 }
 

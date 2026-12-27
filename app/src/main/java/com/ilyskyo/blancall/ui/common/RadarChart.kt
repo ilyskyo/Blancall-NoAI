@@ -198,7 +198,7 @@ fun RadarChart(
                 label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 9.sp
+                fontSize = 10.sp
             )
         }
     }

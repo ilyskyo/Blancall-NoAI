@@ -28,8 +28,8 @@ android {
         applicationId = "com.ilyskyo.blancall.noai"
         minSdk = 26
         targetSdk = 37
-        versionCode = 59
-        versionName = "7.7.1-NoAI"
+        versionCode = 60
+        versionName = "7.7.2-NoAI"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -171,6 +171,9 @@ dependencies {
 
     // 底部导航栏液态玻璃：Kyant0 Backdrop（Compose 原生 LayerBackdrop + RuntimeShader）
     implementation(libs.backdrop)
+
+    // mochi-compose：只取触感、滚轮选择器、引导等增强件，主题/导航/弹层仍用自有实现
+    implementation(libs.mochi.compose)
 
     // WorkManager（每日学习提醒，已迁入版本目录）
     implementation(libs.androidx.work.runtime.ktx)

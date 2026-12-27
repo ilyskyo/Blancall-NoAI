@@ -17,6 +17,7 @@ import com.ilyskyo.blancall.data.model.PracticeRecord
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.KnowledgeCardConfigStore
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
+import com.ilyskyo.blancall.data.repository.QaSessionStore
 import com.ilyskyo.blancall.data.repository.RecordRepository
 import com.ilyskyo.blancall.data.repository.ReviewLogStore
 import com.ilyskyo.blancall.data.repository.ReviewSource
@@ -53,6 +54,9 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         val articleScoped: Boolean,
     )
 
+    /** 上一场没结算的会话：已提交张数 / 总张数（从 `qa_session.json` 恢复出来的） */
+    data class ResumeInfo(val done: Int, val total: Int)
+
     data class UiState(
         val phase: Phase = Phase.LOADING,
         val articleId: Long = 0L,
@@ -70,6 +74,8 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         val errorRes: Int? = null,
         /** 每张已提交卡的评级（AGAIN/HARD/GOOD/EASY 的 value） */
         val ratings: Map<Long, Int> = emptyMap(),
+        /** 非空 = 勾选页顶部要提示「上次练到一半，可接着练」 */
+        val resume: ResumeInfo? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -83,12 +89,28 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         FsrsStateStore.getInstance(application.filesDir.resolve("fsrs_state.json").absolutePath)
     private val recordRepository =
         RecordRepository.getInstance(application.filesDir.resolve("records.json").absolutePath)
+    private val sessionStore = QaSessionStore.getInstance(application.filesDir)
 
     private var fullItems: List<CardItem> = emptyList()
     private var clausesByCardId: MutableMap<Long, List<String>> = mutableMapOf()
-    private var startedAt: Long = 0L
     private var loadedArticleIds: List<Long> = emptyList()
     private var currentArticleIds: List<Long> = emptyList()
+
+    /** 磁盘上那一场未结算的会话（读到就算，用户点「接着练」才真正启用） */
+    private var pendingSession: QaSessionStore.Session? = null
+
+    /**
+     * 已提交卡的作答原文：cardId → 用户输入。
+     *
+     * 落盘只存原文、不存分数 —— 恢复时用同一套算法重算，算法调过之后旧会话依然自洽。
+     */
+    private val submittedInputs = linkedMapOf<Long, String>()
+
+    /** 已累计的作答时长（含上次被杀之前的那几段）；结算时作为练习记录时长 */
+    private var sessionElapsedMs: Long = 0L
+
+    /** 本段连续作答的计时起点；0 = 当前不在计时 */
+    private var activeSince: Long = 0L
 
     /** 进入页面时加载一次；重复调用（旋转/重组）不重排，避免清掉已勾选状态 */
     fun load(articleId: Long) = load(listOf(articleId))
@@ -110,19 +132,25 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val primaryId = ids.first()
             _state.value = UiState(phase = Phase.LOADING, articleId = primaryId)
-            val perArticle = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 runCatching {
-                    ids.map { id ->
+                    val perArticle = ids.map { id ->
                         val title = articleRepository.getArticleById(id)?.title.orEmpty()
                         val config = configStore.selectedConfig(id)
                         Triple(id, title, config)
                     }
+                    // 只有「同一入口 + 真有已提交的卡」才提示续练：换一篇文章进来时
+                    // 不打扰用户，磁盘上的会话也留着（他可能只是先去看别的）
+                    val session = runCatching { sessionStore.read() }.getOrNull()
+                        ?.takeIf { it.articleIds == ids && it.done > 0 }
+                    perArticle to session
                 }.getOrNull()
             }
-            if (perArticle == null) {
+            if (loaded == null) {
                 _state.value = UiState(phase = Phase.FAILED, articleId = primaryId)
                 return@launch
             }
+            val (perArticle, session) = loaded
             // 只认当前配置里的 CUSTOM 条目；通用问答卡存放在 articleId=0 的配置里。
             // 按文章顺序 + 配置条目顺序取卡，保证同一篇文章的问答卡顺序稳定。
             val articleItems = perArticle.flatMap { (articleId, _, config) ->
@@ -156,7 +184,9 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                     }
             }.distinctBy { it.id }
             fullItems = articleItems + generalItems.filter { g -> articleItems.none { it.id == g.id } }
+            pendingSession = session
             if (fullItems.isEmpty()) {
+                pendingSession = null
                 _state.value = UiState(
                     phase = Phase.EMPTY,
                     articleId = primaryId,
@@ -171,6 +201,7 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                 items = fullItems,
                 // 默认只勾本文章卡片；通用卡由用户主动勾选。只有通用卡时才全选。
                 selectedIds = articleItems.ifEmpty { fullItems }.mapTo(LinkedHashSet()) { it.id },
+                resume = session?.let { ResumeInfo(done = it.done, total = it.total) },
             )
         }
     }
@@ -214,7 +245,12 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         val queue = fullItems.filter { it.id in cur.selectedIds }.map { it.id }
         if (queue.isEmpty()) return
         clausesByCardId = mutableMapOf()
-        startedAt = System.currentTimeMillis()
+        submittedInputs.clear()
+        pendingSession = null
+        sessionElapsedMs = 0L
+        activeSince = System.currentTimeMillis()
+        // 用户选择重新开始：上一次没结算的存档当场作废，免得下次进来又被问一次
+        runCatching { sessionStore.clear() }
         _state.value = cur.copy(
             phase = Phase.PRACTICE,
             queue = queue,
@@ -227,7 +263,112 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
             resultSaved = false,
             errorRes = null,
             ratings = emptyMap(),
+            resume = null,
         )
+    }
+
+    /**
+     * 「接着练」：用磁盘上的快照重建已提交的卡，停在下标第一张没答的卡上。
+     *
+     * 不读磁盘里存的分数（那里只有作答原文）：判分与评级都按当前算法重算，
+     * 于是「算法调整过」与「会话是旧版写的」这两件事不会打架。
+     */
+    fun resumeSession() {
+        val cur = _state.value
+        val session = pendingSession ?: return
+        if (cur.phase != Phase.PICK || cur.busy) return
+        val cardById = session.cards.associateBy { it.id }
+        val queue = session.queue.filter { it in cardById }
+        if (queue.isEmpty()) {
+            discardSession()
+            return
+        }
+        _state.value = cur.copy(busy = true, errorRes = null)
+        viewModelScope.launch {
+            val rebuilt = withContext(Dispatchers.Default) {
+                runCatching {
+                    val useSimilarity = AppPrefs.useSimilarityRating
+                    val outcomes = ArrayList<QaDictationScoring.CardOutcome>(queue.size)
+                    val ratings = LinkedHashMap<Long, Int>()
+                    val clausesById = HashMap<Long, List<String>>()
+                    queue.forEachIndexed { index, cardId ->
+                        val input = session.inputs[cardId] ?: return@forEachIndexed
+                        val card = cardById.getValue(cardId)
+                        val clauses = BlancallGenerator.splitDictationClauses(card.answer)
+                        val check = AnswerChecker.checkDictation(clauses, input)
+                        val sim = DictationScorer.score(card.answer, input)
+                        clausesById[cardId] = clauses
+                        outcomes += QaDictationScoring.CardOutcome(
+                            cardId = cardId,
+                            articleId = card.articleId,
+                            cardIndex = index,
+                            check = check,
+                            similarity = sim,
+                            clauseCount = clauses.size,
+                        )
+                        ratings[cardId] = ratingFor(
+                            similarity = sim,
+                            accuracy = check.overallScore,
+                            useSimilarityRating = useSimilarity,
+                            strongHinted = false,
+                        ).value
+                    }
+                    Triple(outcomes, ratings, clausesById)
+                }.getOrNull()
+            }
+            if (rebuilt == null) {
+                // 快照损坏、或判分本身抛异常：丢掉这份会话，别让每次进来都提示一次
+                runCatching { sessionStore.clear() }
+                pendingSession = null
+                _state.value = _state.value.copy(
+                    busy = false,
+                    resume = null,
+                    errorRes = R.string.qa_dictation_failed,
+                )
+                return@launch
+            }
+            val (outcomes, ratings, clausesById) = rebuilt
+            clausesByCardId = clausesById.toMutableMap()
+            fullItems = queue.map { id ->
+                val c = cardById.getValue(id)
+                CardItem(
+                    id = c.id,
+                    articleId = c.articleId,
+                    question = c.question,
+                    answer = c.answer,
+                    articleScoped = c.articleScoped,
+                )
+            }
+            submittedInputs.clear()
+            queue.forEach { id -> session.inputs[id]?.let { submittedInputs[id] = it } }
+            pendingSession = null
+            sessionElapsedMs = session.elapsedMs
+            activeSince = System.currentTimeMillis()
+            val allDone = outcomes.size == queue.size
+            _state.value = _state.value.copy(
+                phase = Phase.PRACTICE,
+                items = fullItems,
+                selectedIds = queue.toCollection(LinkedHashSet()),
+                queue = queue,
+                // 全部答完就停在最后一张的判分上，按「完成」直接结算
+                cursor = if (allDone) queue.lastIndex else outcomes.size,
+                input = if (allDone) session.inputs[queue.last()].orEmpty() else "",
+                outcome = if (allDone) outcomes.last() else null,
+                outcomes = outcomes,
+                ratings = ratings,
+                resume = null,
+                busy = false,
+                errorRes = null,
+            )
+        }
+    }
+
+    /** 「丢弃」：删掉未结算的存档，勾选页不再提示 */
+    fun discardSession() {
+        pendingSession = null
+        runCatching { sessionStore.clear() }
+        val cur = _state.value
+        if (cur.phase == Phase.PICK) _state.value = cur.copy(resume = null)
     }
 
     fun updateInput(text: String) {
@@ -274,13 +415,59 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                 useSimilarityRating = AppPrefs.useSimilarityRating,
                 strongHinted = false,
             )
+            val now = System.currentTimeMillis()
+            submittedInputs[cardId] = input
+            if (activeSince > 0L) {
+                sessionElapsedMs += (now - activeSince).coerceAtLeast(0L)
+                activeSince = now
+            }
             _state.value = _state.value.copy(
                 busy = false,
                 outcome = outcome,
                 outcomes = _state.value.outcomes + outcome,
                 ratings = _state.value.ratings + (cardId to rating.value),
             )
+            // 每提交一张就落盘一次：进程被杀时最多丢掉「正在作答的这一张」
+            persistSession()
         }
+    }
+
+    /**
+     * 把「卡快照 + 队列 + 已提交的作答原文」写进 `qa_session.json`。
+     *
+     * 写盘是后台保障，失败只吞异常 —— 不能反过来把正常作答卡住。
+     */
+    private fun persistSession() {
+        val cur = _state.value
+        if (cur.queue.isEmpty()) return
+        val session = QaSessionStore.Session(
+            articleIds = currentArticleIds,
+            cards = fullItems.map {
+                QaSessionStore.Card(
+                    id = it.id,
+                    articleId = it.articleId,
+                    question = it.question,
+                    answer = it.answer,
+                    articleScoped = it.articleScoped,
+                )
+            },
+            queue = cur.queue,
+            inputs = LinkedHashMap(submittedInputs),
+            elapsedMs = sessionElapsedMs,
+        )
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { sessionStore.write(session) } }
+        }
+    }
+
+    /** 本场已作答时长：累计值 + 当前这一段（不含应用被杀期间的离线时间） */
+    private fun sessionDurationMs(): Long {
+        val current = if (activeSince > 0L) {
+            (System.currentTimeMillis() - activeSince).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        return sessionElapsedMs + current
     }
 
     /** 下一题；最后一题自动结算 */
@@ -299,6 +486,10 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         val cur = _state.value
         if (cur.busy) return
         if (cur.outcomes.isEmpty()) {
+            submittedInputs.clear()
+            sessionElapsedMs = 0L
+            activeSince = 0L
+            runCatching { sessionStore.clear() }
             _state.value = cur.copy(
                 phase = Phase.PICK,
                 queue = emptyList(),
@@ -327,6 +518,10 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         if (cur.busy || cur.outcomes.isEmpty()) return
         val outcomes = cur.outcomes
         val summary = QaDictationScoring.summarize(outcomes)
+        // 冻结计时：结算后停在结果页的这段不算练习时长
+        sessionElapsedMs = sessionDurationMs()
+        activeSince = 0L
+        val duration = sessionElapsedMs
         _state.value = cur.copy(
             phase = Phase.RESULT,
             summary = summary,
@@ -335,7 +530,7 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
         )
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
+                val ok = runCatching {
                     val useSimilarity = AppPrefs.useSimilarityRating
                     val sessionRating = ratingFor(
                         similarity = summary.similarity,
@@ -361,7 +556,7 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                         totalBlanks = summary.totalClauses,
                         correctCount = summary.correctCount,
                         mistakes = QaDictationScoring.mergeMistakes(outcomes, clausesByCardId),
-                        duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L),
+                        duration = duration,
                         similarity = summary.similarity,
                         rating = sessionRating.value,
                     )
@@ -386,6 +581,11 @@ class QaDictationViewModel(application: Application) : AndroidViewModel(applicat
                     )
                     true
                 }.getOrDefault(false)
+                // 这一场已经结算过（成功或失败都算）：留着存档只会让用户再练一遍、
+                // 把同一批评级重复推给 FSRS
+                runCatching { sessionStore.clear() }
+                submittedInputs.clear()
+                ok
             }
             ReminderPrefs.recordStudyToday()
             if (saved) AppPrefs.noteDonationCompletion()

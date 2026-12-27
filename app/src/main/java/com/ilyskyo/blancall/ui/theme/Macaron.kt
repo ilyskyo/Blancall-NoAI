@@ -3,9 +3,12 @@
 
 package com.ilyskyo.blancall.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import com.ilyskyo.blancall.ui.common.MotionFade
 
 /**
  * 清新马卡龙淡色板（Macaron palette）。
@@ -102,7 +105,14 @@ object Macaron {
         val dark = isBlancallDark()
         // remember 已经按 (index, shift, dark) 记忆住结果，不再自建全局缓存
         // （全局 HashMap 会变成跨组合的共享可变状态，且随自定义色无限增长）
-        return remember(index, shift, dark) { hueAt(index, shift, dark) }
+        val target = remember(index, shift, dark) { hueAt(index, shift, dark) }
+        // 明暗/换主题时跟主题色板走同一条溶开曲线：否则背景在 180ms 里渐变，
+        // 马卡龙卡片（首页/统计页大面积色块）却在首帧硬切到另一套深色/浅色填充。
+        val spec = MotionFade.color(MotionFade.themeSwitch)
+        val fill by animateColorAsState(target.fill, spec, label = "macaronFill")
+        val accent by animateColorAsState(target.accent, spec, label = "macaronAccent")
+        val ink by animateColorAsState(target.ink, spec, label = "macaronInk")
+        return MacaronHue(fill = fill, accent = accent, ink = ink)
     }
 
     @Composable fun review(): MacaronHue = pick(0)

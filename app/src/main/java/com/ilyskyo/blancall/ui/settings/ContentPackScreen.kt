@@ -57,7 +57,10 @@ import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
+import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.BatchImportItem
 import com.ilyskyo.blancall.ui.common.BatchImportSheet
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
@@ -337,23 +340,15 @@ fun ContentPackScreen(navController: NavController) {
         }
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(28.dp))
+                BlancallSpinner(size = 26.dp)
             }
         } else if (packs.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        stringResource(R.string.content_pack_empty),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.content_pack_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                BlancallEmptyState(
+                    icon = AppIconKind.Inbox,
+                    title = stringResource(R.string.content_pack_empty),
+                    subtitle = stringResource(R.string.content_pack_empty_hint),
+                )
             }
         }
     }

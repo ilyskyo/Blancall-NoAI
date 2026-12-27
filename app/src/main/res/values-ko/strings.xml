@@ -201,7 +201,7 @@
     <string name="beige_background">베이지 배경</string>
     <string name="beige_background_desc">켜면 라이트 모드에서 화면이 베이지 배경이 됩니다. 다크 모드에는 영향이 없습니다.</string>
     <string name="flat_background">페이지 배경을 한 단계 어둡게</string>
-    <string name="flat_background_desc">켜면 배경이 카드보다 한 단계 어두워져 카드가 돋보입니다</string>
+    <string name="flat_background_desc">라이트 모드 전용: 배경을 카드보다 한 단계 어둡게 하여 카드를 돋보이게 합니다(다크 모드는 항상 순수 검정 배경에 카드가 층을 이룹니다).</string>
     <string name="nav_glass">네비게이션 바 액체 글래스</string>
     <string name="nav_glass_desc">하단 네비게이션 바의 실제 액체 글래스 굴절 효과입니다. 끄면 단색 배경으로 바뀌어 전기를 덜 먹습니다.</string>
     <string name="haptic_strength">촉각 강도</string>
@@ -337,8 +337,6 @@
     <string name="donation_save_failed">저장하지 못했습니다. 잠시 후 다시 시도해 주세요</string>
     <string name="donation_wechat_missing">WeChat을 찾을 수 없습니다. 직접 열어 주세요</string>
     <string name="ok">확인</string>
-    <string name="hours_unit">시간</string>
-    <string name="minutes_short">분</string>
     <string name="minutes_word">분</string>
     <string name="selected_count">%1$d 개 선택</string>
     <string name="select_all">모두 선택</string>
@@ -545,12 +543,12 @@
     <string name="zoom_arrow">확대 ›</string>
     <string name="no_mistake_detail">이번 연습에는 항목별 오답 내역이 없습니다</string>
     <string name="ink_dialog_title">그때의 글씨 · %1$d 번째 자리</string>
-    <string name="mistake_typo">✗ 기억 오류: 「%1$s」(을)를 썼고 정답은 「%2$s」입니다</string>
-    <string name="mistake_missing">✗ 빠짐: 여기는 「%1$s」이어야 합니다</string>
-    <string name="mistake_extra">✗ 「%1$s」(을)를 더 썼고 정답은 「%2$s」입니다</string>
-    <string name="mistake_blank">✗ 미작성, 「%1$s」를 적어야 합니다</string>
-    <string name="mistake_order">✗ 순서가 뒤집힘: 「%1$s」(을)를 썼고 정답은 「%2$s」입니다</string>
-    <string name="mistake_glyph">✗ 유사 문자 혼동: 「%1$s」(을)를 썼고 정답은 「%2$s」입니다</string>
+    <string name="mistake_typo">기억 오류: 「%1$s」(을)를 썼고 정답은 「%2$s」입니다</string>
+    <string name="mistake_missing">빠짐: 여기는 「%1$s」이어야 합니다</string>
+    <string name="mistake_extra">「%1$s」(을)를 더 썼고 정답은 「%2$s」입니다</string>
+    <string name="mistake_blank">미작성, 「%1$s」를 적어야 합니다</string>
+    <string name="mistake_order">순서가 뒤집힘: 「%1$s」(을)를 썼고 정답은 「%2$s」입니다</string>
+    <string name="mistake_glyph">유사 문자 혼동: 「%1$s」(을)를 썼고 정답은 「%2$s」입니다</string>
     <string name="mistake_bar_typo">다른 글자</string>
     <string name="mistake_bar_glyph">유사 문자</string>
     <string name="mistake_bar_missing">누락</string>
@@ -564,7 +562,7 @@
     <string name="radar_axis_order">순서</string>
     <string name="radar_axis_incorrect">미기억</string>
     <string name="sentence_states_pruned">편집으로 무효가 된 %1$d개의 기억 상태를 정리했습니다</string>
-    <string name="mistake_plain">✗ 「%1$s」는 「%2$s」이어야 합니다</string>
+    <string name="mistake_plain">「%1$s」는 「%2$s」이어야 합니다</string>
     <string name="heatmap_title">기억 히트맵</string>
     <string name="error_rate_short">오답 %1$d%%</string>
     <string name="total_practice_time">누적 연습 %1$d분 %2$d초</string>
@@ -651,9 +649,9 @@
     <string name="discard_action">포기</string>
     <string name="keep_editing_action">계속 편집</string>
     <string name="exit_confirm_title">저장하지 않은 빈칸을 버릴까요?</string>
-    <string name="chip_sentence">📝 문장</string>
-    <string name="chip_word">🔤 낱말</string>
-    <string name="chip_reverse">✍️ 쓰기</string>
+    <string name="chip_sentence">문장</string>
+    <string name="chip_word">낱말</string>
+    <string name="chip_reverse">쓰기</string>
     <string name="sentence_index_recite">%1$d 번째 문장 · 쓰기 단위</string>
     <string name="sentence_index_level">%1$d 번째 문장 · %2$s</string>
     <string name="sentence_index">%1$d 번째 문장</string>
@@ -829,6 +827,11 @@
     <string name="mode_sentence_line">분문/반문/복문 — 이해로 기억</string>
     <string name="mode_word_line">1~3자 정밀 빈칸 — 세부 기억</string>
     <string name="mode_reverse_line">단락을 흩어 원문을 거꾸로 쓰기 — 심화 회상</string>
+    <string name="mode_hint_sentence">문장 단위로 빈칸 채우기</string>
+    <string name="mode_hint_word">핵심 어휘와 낱자 연습</string>
+    <string name="mode_hint_reverse">섞인 문장 다시 구성하기</string>
+    <string name="mode_hint_qa">문답 카드로 이해 확인</string>
+    <string name="mode_hint_custom">저장된 설정으로 연습</string>
     <string name="no_applicable_blanks">고른 설정에 적용할 빈칸이 없습니다. 설정을 바꾸거나 다른 모드로 하세요</string>
     <string name="unsubmitted_title">제출하지 않은 답이 있습니다</string>
     <string name="unsubmitted_body">연습 화면 오른쪽 위의 제출을 눌러 이번 답을 기록하세요. 뒤로 가기로는 저장되지 않습니다.</string>
@@ -859,8 +862,8 @@
     <string name="keep_filling">계속 쓰기</string>
     <string name="export_pdf_paper">PDF 연습지 내보내기</string>
     <string name="export_pick_format">내보낼 형식 선택:</string>
-    <string name="export_no_answer">📝 답안 없음(문제만)</string>
-    <string name="export_with_answer">📋 답안 포함(끝에 답안)</string>
+    <string name="export_no_answer">답안 없음(문제만)</string>
+    <string name="export_with_answer">답안 포함(끝에 답안)</string>
     <string name="mask_config_applied">「%1$s」 사용 중</string>
     <string name="no_mask_configs">가림 설정이 없습니다. 눌러서 새로 만들기</string>
     <string name="in_use_suffix">" · 사용 중"</string>
@@ -1037,28 +1040,28 @@
     <string name="notif_mode_sentence">문장 빈칸</string>
     <string name="notif_mode_word">단어 빈칸</string>
     <string name="notif_mode_reverse">단락 받아쓰기</string>
-    <string name="notif_no_study_title">📖 오늘의 암기 알림</string>
+    <string name="notif_no_study_title">오늘의 암기 알림</string>
     <string name="notif_no_study_body">오늘 학습을 아직 마치지 않았어요. %1$d일 연속 기록이 끊기지 않게 이어가세요.</string>
     <string name="notif_no_study_body_first">오늘 아직 암기를 끝내지 않았어요. 첫 연습을 시작해 보세요!</string>
-    <string name="notif_weak_title">🎯 취약 내용 복습</string>
+    <string name="notif_weak_title">취약 내용 복습</string>
     <plurals name="notif_weak_body">
         <item quantity="other">아직 %1$d개의 취약한 내용이 있어요. 집중해서 복습하면 효과적입니다.</item>
     </plurals>
-    <string name="notif_incomplete_title">📝 미완료 연습 이어하기</string>
+    <string name="notif_incomplete_title">미완료 연습 이어하기</string>
     <plurals name="notif_incomplete_body">
         <item quantity="other">지난 연습에서 %1$d개가 남았어요. 이어서 끝내 보세요.</item>
     </plurals>
     <plurals name="notif_incomplete_named">
         <item quantity="other">"%1$s"에 아직 %2$d곳이 남아 있습니다. 이어서 완료하세요.</item>
     </plurals>
-    <string name="notif_streak_title">🔥 %1$d일 연속 학습</string>
+    <string name="notif_streak_title">%1$d일 연속 학습</string>
     <string name="notif_streak_body">훌륭해요! 이대로 계속 가요.</string>
-    <string name="notif_due_review_title">📚 복습 예정</string>
+    <string name="notif_due_review_title">복습 예정</string>
     <plurals name="notif_due_review_body">
         <item quantity="other">%1$d개가 복습 시기예요. 지금 복습하면 더 오래 기억에 남아요.</item>
     </plurals>
     <string name="notif_due_review_named_one">"%1$s"의 복습 시간입니다. 지금 시작하세요.</string>
-    <string name="notif_start_article_title">📖 첫 연습 준비</string>
+    <string name="notif_start_article_title">첫 연습 준비</string>
     <string name="notif_start_article_named_one">“%1$s”이(가) 계획에 있습니다. 첫 연습을 시작하세요.</string>
     <plurals name="notif_start_article_named">
         <item quantity="other">“%1$s” 등 %2$d개가 아직 시작 전입니다. 하나를 골라 시작하세요.</item>
@@ -1069,15 +1072,15 @@
     <plurals name="notif_due_review_named">
         <item quantity="other">"%1$s" 등 %2$d건이 복습 시간입니다. 지금 시작하세요.</item>
     </plurals>
-    <string name="notif_due_soon_title">⏳ 곧 만료되는 작업</string>
+    <string name="notif_due_soon_title">곧 만료되는 작업</string>
     <string name="notif_due_soon_body">"%1$s"은(는) %2$s에 만료됩니다. 복습 일정을 잡아 두세요.</string>
-    <string name="notif_forgetting_title">🧠 망각 예측</string>
+    <string name="notif_forgetting_title">망각 예측</string>
     <string name="notif_forgetting_body">"%1$s"의 기억 유지율이 %2$d%%까지 떨어졌습니다. 곧 잊어버릴 수 있으니 서둘러 복습하세요.</string>
-    <string name="notif_practice_accuracy_title">📊 연습 정확도 알림</string>
+    <string name="notif_practice_accuracy_title">연습 정확도 알림</string>
     <string name="notif_practice_accuracy_body">"%1$s"의 %2$s 연습 정확도는 %3$d%%였습니다. 지금 오답을 복습하세요.</string>
-    <string name="notif_knowledge_card_title">🃏 지식 카드</string>
+    <string name="notif_knowledge_card_title">지식 카드</string>
     <string name="notif_knowledge_card_body">오늘의 지식 카드가 아직이에요. 한 장 외워 보세요.</string>
-    <string name="notif_daily_goal_title">🎯 오늘 목표</string>
+    <string name="notif_daily_goal_title">오늘 목표</string>
     <string name="notif_daily_goal_body">오늘 목표까지 %1$d회 남았어요.</string>
     <string name="notif_group_summary_title">학습 알림</string>
     <plurals name="notif_group_summary_body">
@@ -1940,8 +1943,12 @@
     <string name="qa_pick_empty">이 글에는 아직 문답 카드가 없습니다</string>
     <string name="qa_progress">%1$d / %2$d번째 카드</string>
     <string name="qa_exit_title">문답 받아쓰기 종료</string>
-    <string name="qa_exit_body">종료하면 이번 문답 받아쓰기는 저장되지 않습니다. 종료할까요?</string>
+    <string name="qa_exit_body">종료해도 이번 연습은 기록에 저장되지 않습니다. 제출한 카드는 남아 있어 다음에 이어서 연습할 수 있습니다.</string>
     <string name="qa_finish_action">이번 세션 종료</string>
+    <string name="qa_resume_title">이전 연습이 남아 있습니다</string>
+    <string name="qa_resume_progress">%1$d / %2$d장 제출됨</string>
+    <string name="qa_resume_continue">이어서 하기</string>
+    <string name="qa_resume_discard">버리기</string>
     <string name="qa_dictation_failed">채점에 실패했습니다. 다시 시도해 주세요.</string>
     <string name="qa_load_failed">문답 카드를 불러오지 못했습니다. 다시 시도해 주세요.</string>
     <string name="a11y_qa_score">문답 받아쓰기 종합 점수 %1$d점</string>
@@ -1982,9 +1989,12 @@
     <string name="knowledge_card_config_edit_custom">문답 카드 편집</string>
     <string name="knowledge_card_config_builtin_hint">질문과 답을 모두 수정할 수 있습니다. 이 설정에만 적용되며 원문은 바뀌지 않습니다.</string>
     <string name="knowledge_card_config_remove">설정에서 제거</string>
+    <string name="knowledge_card_config_entry_delete_confirm">이 Q&amp;A 카드를 삭제할까요? 학습 진행도 함께 삭제됩니다.</string>
     <string name="knowledge_card_config_edit_card">이 카드 편집</string>
     <string name="knowledge_card_config_manage_for_article">이 글의 카드 설정 관리</string>
     <string name="qa_card_quick_add_title">문답 카드 추가</string>
+    <string name="card_action_title">카드에 추가</string>
+    <string name="card_action_qa">사용자 지정 Q&amp;A</string>
     <string name="qa_card_quick_add_hint">「질문」「답」을 누르면 이 단락의 문장이 입력됩니다. 질문과 답은 직접 수정할 수 있습니다.</string>
     <string name="qa_card_quick_add_paragraph">이 단락의 문장</string>
     <string name="qa_card_quick_add_saved">"%1$s"에 저장했습니다</string>
@@ -2089,4 +2099,7 @@
     <string name="knowledge_round_complete_qa">이번 라운드의 문답 카드를 모두 마쳤습니다</string>
     <string name="knowledge_round_complete_sentence">이번 라운드의 문장 카드를 모두 마쳤습니다</string>
     <string name="knowledge_card_config_convert_to_qa">문답 카드로 변환</string>
+    <string name="table_dimensions">표 · %1$d행 × %2$d열</string>
+    <string name="table_scroll_hint">표가 넓어 좌우로 밀어 전체 내용을 볼 수 있습니다</string>
+    <string name="table_edit_readonly_hint">표 내용은 여기에서 편집할 수 없습니다. 원본 파일을 수정한 뒤 다시 가져오세요.</string>
 </resources>

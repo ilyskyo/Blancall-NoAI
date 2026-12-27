@@ -68,6 +68,8 @@ import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
@@ -196,25 +198,18 @@ fun ArticleGroupsScreen(navController: NavController) {
 
             if (!groupsReady || !articlesReady) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else if (data.groups.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.document_groups_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(onClick = { navController.navigate(AppRoutes.IMPORT_DOC) }) {
-                            Text(stringResource(R.string.document_import_title))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        TextButton(onClick = { createOpen = true }) {
-                            Text(stringResource(R.string.document_group_create))
-                        }
-                    }
+                    BlancallEmptyState(
+                        icon = AppIconKind.ArticleGroup,
+                        title = stringResource(R.string.document_groups_empty),
+                        actionLabel = stringResource(R.string.document_import_title),
+                        onAction = { navController.navigate(AppRoutes.IMPORT_DOC) },
+                        secondaryLabel = stringResource(R.string.document_group_create),
+                        onSecondary = { createOpen = true },
+                    )
                 }
             } else {
                 LazyColumn(

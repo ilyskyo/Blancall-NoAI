@@ -14,6 +14,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.ilyskyo.blancall.algorithm.ParagraphSentenceRange
 import com.ilyskyo.blancall.ui.common.Motion
 import com.ilyskyo.blancall.ui.common.MotionFade
 import com.ilyskyo.blancall.ui.common.HeroEntry
@@ -110,6 +111,10 @@ internal fun androidx.navigation.NavGraphBuilder.appSecondaryDestinations(
             navArgument(AppRoutes.Args.PICK) {
                 type = NavType.StringType
                 defaultValue = "false"
+            },
+            navArgument(AppRoutes.Args.SELECT) {
+                type = NavType.StringType
+                defaultValue = ""
             }
         ),
         enterTransition = transitions.enterSlide,
@@ -120,7 +125,16 @@ internal fun androidx.navigation.NavGraphBuilder.appSecondaryDestinations(
         val articleId = backStackEntry.longArg(AppRoutes.Args.ARTICLE_ID, 0L)
         val configId = backStackEntry.longArg(AppRoutes.Args.CONFIG_ID, -1L)
         val pick = backStackEntry.arguments?.getString(AppRoutes.Args.PICK) == "true"
-        CustomClozeEditScreen(navController, articleId, configId, pick)
+        val selection = ParagraphSentenceRange.parseSelection(
+            backStackEntry.stringArg(AppRoutes.Args.SELECT, "")
+        )
+        CustomClozeEditScreen(
+            navController,
+            articleId,
+            configId,
+            pick,
+            initialSelection = selection,
+        )
     }
 
     composable(

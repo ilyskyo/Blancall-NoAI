@@ -201,7 +201,7 @@
     <string name="beige_background">米黄底色</string>
     <string name="beige_background_desc">开启后，在浅色模式下软件界面使用米黄底色，不影响深色模式。</string>
     <string name="flat_background">灰色底与卡片分档</string>
-    <string name="flat_background_desc">开启后页面底色比卡片深一档，卡片更立体</string>
+    <string name="flat_background_desc">浅色模式下生效：开启后页面底色比卡片深一档，卡片更立体（深色模式始终为纯黑底分层）</string>
     <string name="nav_glass">导航栏液态玻璃</string>
     <string name="nav_glass_desc">底部导航栏的真液态玻璃折射效果，关闭后改为纯色底，更省电。</string>
     <string name="haptic_strength">触感强度</string>
@@ -337,8 +337,6 @@
     <string name="donation_save_failed">保存失败，请稍后重试</string>
     <string name="donation_wechat_missing">未检测到微信，请手动打开微信</string>
     <string name="ok">确定</string>
-    <string name="hours_unit">时</string>
-    <string name="minutes_short">分</string>
     <string name="minutes_word">分钟</string>
     <string name="selected_count">已选 %1$d 篇</string>
     <string name="select_all">全选</string>
@@ -545,12 +543,12 @@
     <string name="zoom_arrow">放大 ›</string>
     <string name="no_mistake_detail">本次练习无逐项错误明细</string>
     <string name="ink_dialog_title">当时的笔迹 · 第 %1$d 空</string>
-    <string name="mistake_typo">✗ 记成他字：你填了「%1$s」，应为「%2$s」</string>
-    <string name="mistake_missing">✗ 漏填：这里应填「%1$s」</string>
-    <string name="mistake_extra">✗ 多填了「%1$s」，应为「%2$s」</string>
-    <string name="mistake_blank">✗ 未填写，应填「%1$s」</string>
-    <string name="mistake_order">✗ 顺序反了：你填「%1$s」，应为「%2$s」</string>
-    <string name="mistake_glyph">✗ 字形混淆：你填了「%1$s」，应为「%2$s」</string>
+    <string name="mistake_typo">记成他字：你填了「%1$s」，应为「%2$s」</string>
+    <string name="mistake_missing">漏填：这里应填「%1$s」</string>
+    <string name="mistake_extra">多填了「%1$s」，应为「%2$s」</string>
+    <string name="mistake_blank">未填写，应填「%1$s」</string>
+    <string name="mistake_order">顺序反了：你填「%1$s」，应为「%2$s」</string>
+    <string name="mistake_glyph">字形混淆：你填了「%1$s」，应为「%2$s」</string>
     <string name="mistake_bar_typo">记成他字</string>
     <string name="mistake_bar_glyph">字形混淆</string>
     <string name="mistake_bar_missing">漏填</string>
@@ -564,7 +562,7 @@
     <string name="radar_axis_order">乱序</string>
     <string name="radar_axis_incorrect">没记住</string>
     <string name="sentence_states_pruned">已清理 %1$d 句因编辑失效的记忆状态</string>
-    <string name="mistake_plain">✗「%1$s」应为「%2$s」</string>
+    <string name="mistake_plain">「%1$s」应为「%2$s」</string>
     <string name="heatmap_title">记忆热力图</string>
     <string name="error_rate_short">错%1$d%%</string>
     <string name="total_practice_time">累计练习 %1$d分%2$d秒</string>
@@ -651,9 +649,9 @@
     <string name="discard_action">放弃</string>
     <string name="keep_editing_action">继续编辑</string>
     <string name="exit_confirm_title">放弃未保存的挖空？</string>
-    <string name="chip_sentence">📝 句子</string>
-    <string name="chip_word">🔤 字词</string>
-    <string name="chip_reverse">✍️ 反向</string>
+    <string name="chip_sentence">句子</string>
+    <string name="chip_word">字词</string>
+    <string name="chip_reverse">反向</string>
     <string name="sentence_index_recite">第 %1$d 句 · 默写单元</string>
     <string name="sentence_index_level">第 %1$d 句 · %2$s</string>
     <string name="sentence_index">第 %1$d 句</string>
@@ -829,6 +827,11 @@
     <string name="mode_sentence_line">分句/半句/复句 — 理解式记忆</string>
     <string name="mode_word_line">1–3字词精准填空 — 细节记忆</string>
     <string name="mode_reverse_line">把段落打散后默写原文 — 深度回忆</string>
+    <string name="mode_hint_sentence">按句留白，整句回忆</string>
+    <string name="mode_hint_word">聚焦字词，把握细节</string>
+    <string name="mode_hint_reverse">打散语序，默写原文</string>
+    <string name="mode_hint_qa">用问答卡检验掌握</string>
+    <string name="mode_hint_custom">按已保存的配置练习</string>
     <string name="no_applicable_blanks">所选配置没有可应用的挖空，请更换配置或改用其它模式</string>
     <string name="unsubmitted_title">还有未提交的作答</string>
     <string name="unsubmitted_body">请在练习页点右上角「提交」保存本次作答情况；点返回键不会保存当前的作答。</string>
@@ -859,8 +862,8 @@
     <string name="keep_filling">继续填写</string>
     <string name="export_pdf_paper">导出PDF试卷</string>
     <string name="export_pick_format">选择导出格式：</string>
-    <string name="export_no_answer">📝 无答案版（纯试卷）</string>
-    <string name="export_with_answer">📋 带答案版（末尾附答案）</string>
+    <string name="export_no_answer">无答案版（纯试卷）</string>
+    <string name="export_with_answer">带答案版（末尾附答案）</string>
     <string name="mask_config_applied">已使用「%1$s」</string>
     <string name="no_mask_configs">还没有遮挡配置，点此新建</string>
     <string name="in_use_suffix">" · 使用中"</string>
@@ -1038,28 +1041,28 @@
     <string name="notif_mode_sentence">整句填空</string>
     <string name="notif_mode_word">字词填空</string>
     <string name="notif_mode_reverse">段落默写</string>
-    <string name="notif_no_study_title">📖 今日背诵提醒</string>
+    <string name="notif_no_study_title">今日背诵提醒</string>
     <string name="notif_no_study_body">今天还没有完成背诵任务，别让连续 %1$d 天的记录断掉。</string>
     <string name="notif_no_study_body_first">今天还没有完成背诵任务，开始你的第一次练习吧！</string>
-    <string name="notif_weak_title">🎯 薄弱内容巩固</string>
+    <string name="notif_weak_title">薄弱内容巩固</string>
     <plurals name="notif_weak_body">
         <item quantity="other">你还有 %1$d 个易错内容需要巩固，针对性复习效果更好。</item>
     </plurals>
-    <string name="notif_incomplete_title">📝 继续未完成的练习</string>
+    <string name="notif_incomplete_title">继续未完成的练习</string>
     <plurals name="notif_incomplete_body">
         <item quantity="other">上次练习还剩 %1$d 个内容未完成，继续完成吧。</item>
     </plurals>
     <plurals name="notif_incomplete_named">
         <item quantity="other">《%1$s》还有 %2$d 处未完成，接着做完吧。</item>
     </plurals>
-    <string name="notif_streak_title">🔥 连续学习第 %1$d 天</string>
+    <string name="notif_streak_title">连续学习第 %1$d 天</string>
     <string name="notif_streak_body">太棒了！继续保持，坚持就是胜利。</string>
-    <string name="notif_due_review_title">📚 到期复习</string>
+    <string name="notif_due_review_title">到期复习</string>
     <plurals name="notif_due_review_body">
         <item quantity="other">有 %1$d 项内容到期，及时复习记得更牢。</item>
     </plurals>
     <string name="notif_due_review_named_one">《%1$s》到了复习时间，开始复习吧。</string>
-    <string name="notif_start_article_title">📖 开始第一遍</string>
+    <string name="notif_start_article_title">开始第一遍</string>
     <string name="notif_start_article_named_one">《%1$s》已经加入计划，开始第一次练习吧。</string>
     <plurals name="notif_start_article_named">
         <item quantity="other">《%1$s》等 %2$d 篇还没开始，挑一篇开始吧。</item>
@@ -1070,15 +1073,15 @@
     <plurals name="notif_due_review_named">
         <item quantity="other">《%1$s》等 %2$d 项内容已到复习时间，开始复习吧。</item>
     </plurals>
-    <string name="notif_due_soon_title">⏳ 任务即将到期</string>
+    <string name="notif_due_soon_title">任务即将到期</string>
     <string name="notif_due_soon_body">《%1$s》将在 %2$s 到期，记得安排复习。</string>
-    <string name="notif_forgetting_title">🧠 遗忘预知</string>
+    <string name="notif_forgetting_title">遗忘预知</string>
     <string name="notif_forgetting_body">《%1$s》的记忆保留率已降至 %2$d%%，即将遗忘，建议尽快复习。</string>
-    <string name="notif_practice_accuracy_title">📊 练习正确率提醒</string>
+    <string name="notif_practice_accuracy_title">练习正确率提醒</string>
     <string name="notif_practice_accuracy_body">《%1$s》在 %2$s 的练习正确率只有 %3$d%%，赶紧复习错题吧。</string>
-    <string name="notif_knowledge_card_title">🃏 知识卡片</string>
+    <string name="notif_knowledge_card_title">知识卡片</string>
     <string name="notif_knowledge_card_body">今天的知识卡片还没练，来记一张吧。</string>
-    <string name="notif_daily_goal_title">🎯 今日目标</string>
+    <string name="notif_daily_goal_title">今日目标</string>
     <string name="notif_daily_goal_body">今天还差 %1$d 次就达到练习目标了。</string>
     <string name="notif_group_summary_title">学习提醒</string>
     <plurals name="notif_group_summary_body">
@@ -1951,8 +1954,12 @@
     <string name="qa_pick_empty">本文章还没有问答卡片</string>
     <string name="qa_progress">第 %1$d / %2$d 张</string>
     <string name="qa_exit_title">退出问答默写</string>
-    <string name="qa_exit_body">退出后本次问答默写不会保存，确定退出吗？</string>
+    <string name="qa_exit_body">退出后本次不计入练习记录；已提交的卡会保留，下次进入可以接着练。</string>
     <string name="qa_finish_action">结束本次</string>
+    <string name="qa_resume_title">上次练到一半</string>
+    <string name="qa_resume_progress">已提交 %1$d / %2$d 张，可以接着练</string>
+    <string name="qa_resume_continue">接着练</string>
+    <string name="qa_resume_discard">丢弃</string>
     <string name="qa_dictation_failed">判分失败，请重试</string>
     <string name="qa_load_failed">问答卡加载失败，请重试</string>
     <string name="a11y_qa_score">问答默写综合得分 %1$d 分</string>
@@ -1993,9 +2000,12 @@
     <string name="knowledge_card_config_edit_custom">编辑问答卡片</string>
     <string name="knowledge_card_config_builtin_hint">问题和答案都可以改，只影响本配置，不改文章原文。</string>
     <string name="knowledge_card_config_remove">从配置移除</string>
+    <string name="knowledge_card_config_entry_delete_confirm">删除这张问答卡？它的学习进度也会一起清除。</string>
     <string name="knowledge_card_config_edit_card">编辑这张卡</string>
     <string name="knowledge_card_config_manage_for_article">管理本文卡片配置</string>
     <string name="qa_card_quick_add_title">添加问答卡片</string>
+    <string name="card_action_title">添加到卡片</string>
+    <string name="card_action_qa">自定义问答</string>
     <string name="qa_card_quick_add_hint">点「问」「答」把本段原句填入；问题和答案都可以直接改。</string>
     <string name="qa_card_quick_add_paragraph">本段句子</string>
     <string name="qa_card_quick_add_saved">已保存到「%1$s」</string>
@@ -2100,4 +2110,7 @@
     <string name="knowledge_round_complete_qa">本轮的问答卡片都记完了</string>
     <string name="knowledge_round_complete_sentence">本轮的句子卡片都记完了</string>
     <string name="knowledge_card_config_convert_to_qa">转为问答卡片</string>
+    <string name="table_dimensions">表格 · %1$d 行 × %2$d 列</string>
+    <string name="table_scroll_hint">表格较宽，左右滑动查看完整内容</string>
+    <string name="table_edit_readonly_hint">表格内容暂不支持在此编辑，可修改原文件后重新导入</string>
 </resources>

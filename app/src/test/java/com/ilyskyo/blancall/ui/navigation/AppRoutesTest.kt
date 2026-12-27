@@ -68,6 +68,17 @@ class AppRoutesTest {
             "custom_cloze_edit/42?configId=7&pick=true",
             AppRoutes.customClozeEdit(42, configId = 7, pick = true),
         )
+        assertEquals(
+            "custom_cloze_edit/42?select=3-5",
+            AppRoutes.customClozeEdit(42, select = 3..5),
+        )
+        assertEquals(
+            "custom_cloze_edit/42?configId=7&pick=true&select=3-5",
+            AppRoutes.customClozeEdit(42, configId = 7, pick = true, select = 3..5),
+        )
+        // 无效范围不生成参数（旧串保持原样）
+        assertEquals("custom_cloze_edit/42", AppRoutes.customClozeEdit(42, select = 5..3))
+        assertEquals("custom_cloze_edit/42", AppRoutes.customClozeEdit(42, select = -1..2))
     }
 
     @Test
@@ -164,7 +175,7 @@ class AppRoutesTest {
             AppRoutes.KNOWLEDGE_CARDS_PATTERN,
         )
         assertEquals(
-            "custom_cloze_edit/{articleId}?configId={configId}&pick={pick}",
+            "custom_cloze_edit/{articleId}?configId={configId}&pick={pick}&select={select}",
             AppRoutes.CUSTOM_CLOZE_EDIT_PATTERN,
         )
         assertEquals("reader/{articleId}?read={read}", AppRoutes.READER_PATTERN)

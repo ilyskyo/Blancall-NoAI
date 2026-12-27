@@ -7,6 +7,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.ilyskyo.blancall.R
+import com.ilyskyo.blancall.algorithm.TableCodec
+import com.ilyskyo.blancall.algorithm.TableData
+import com.ilyskyo.blancall.algorithm.TableXlsxParser
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
@@ -89,7 +92,12 @@ object FileTextExtractor {
     suspend fun extractText(context: Context, uri: Uri): String = extractTextWithInfo(context, uri).text
 
     /** 提取结果：text=纯文本，hasImages=源文档是否包含图片/嵌入对象（这些内容不会随文本导入） */
-    data class ExtractResult(val text: String, val hasImages: Boolean)
+    data class ExtractResult(
+        val text: String,
+        val hasImages: Boolean,
+        /** 表格文件（CSV / TSV / XLSX）解析出的结构化表格；普通文档为 null */
+        val table: TableData? = null,
+    )
 
     /**
      * 提取文件文本 + 图片检测结果。suspend 函数，内部切换到 Dispatchers.IO 执行。
@@ -134,6 +142,23 @@ object FileTextExtractor {
             fileName.endsWith(".rtf", ignoreCase = true) ||
                 mimeType == "application/rtf" || mimeType == "text/rtf" ->
                 ExtractResult(extractRtfText(context, uri), detectRtfImages(context, uri))
+
+            // 表格：XLSX（zip+XML）/ CSV / TSV —— 解析成结构化表格，正文由表格线性化得到
+            fileName.endsWith(".xlsx", ignoreCase = true) ||
+                mimeType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ->
+                extractXlsxTable(context, uri)
+
+            fileName.endsWith(".csv", ignoreCase = true) ||
+                mimeType == "text/csv" || mimeType == "text/comma-separated-values" ->
+                extractDelimitedTable(context, uri, delimiter = null, format = "CSV")
+
+            fileName.endsWith(".tsv", ignoreCase = true) || mimeType == "text/tab-separated-values" ->
+                extractDelimitedTable(context, uri, delimiter = '\t', format = "TSV")
+
+            // 旧版二进制 XLS：不支持解析，明确报错而不是把二进制当文本读成乱码
+            fileName.endsWith(".xls", ignoreCase = true) && !fileName.endsWith(".xlsx", ignoreCase = true) ||
+                mimeType == "application/vnd.ms-excel" ->
+                throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "XLS")
 
             // 纯文本（TXT / MD / 未知格式等）
             else -> ExtractResult(extractPlainText(context, uri), false)
@@ -792,6 +817,35 @@ object FileTextExtractor {
             }
         }
         return streams
+    }
+
+    // ─────────────────── 表格（XLSX / CSV / TSV） ───────────────────
+
+    private fun extractXlsxTable(context: Context, uri: Uri): ExtractResult {
+        val bytes = context.contentResolver.openInputStream(uri)?.use {
+            readAllBytesLimited(it, ImportLimits.maxFileBytes)
+        } ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "XLSX")
+        val table = TableXlsxParser.parse(bytes)
+            ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = "XLSX")
+        return ExtractResult(TableCodec.linearize(table).text, false, table)
+    }
+
+    private fun extractDelimitedTable(
+        context: Context,
+        uri: Uri,
+        delimiter: Char?,
+        format: String,
+    ): ExtractResult {
+        val bytes = context.contentResolver.openInputStream(uri)?.use {
+            readAllBytesLimited(it, ImportLimits.maxFileBytes)
+        } ?: throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = format)
+        // CSV/TSV 可能是 GBK（Excel 另存为中文 CSV 的默认编码），走与 TXT 同一套编码探测
+        val raw = String(bytes, detectCharset(bytes)).trimStart('\uFEFF')
+        val table = TableCodec.parseDelimited(raw, delimiter)
+        if (table.isEmpty) {
+            throw FileExtractException(FileExtractException.Reason.CANNOT_OPEN, format = format)
+        }
+        return ExtractResult(TableCodec.linearize(table).text, false, table)
     }
 
     // ─────────────────── 纯文本 + 编码检测 ───────────────────

@@ -66,6 +66,8 @@ import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
+import com.ilyskyo.blancall.ui.common.DeleteConfirmDialog
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
 import com.ilyskyo.blancall.ui.common.PressTier
@@ -105,6 +107,7 @@ fun KnowledgeCardConfigEditScreen(
     var showPicker by remember { mutableStateOf(false) }
     var editorEntry by remember { mutableStateOf<Entry?>(null) }
     var editorIndex by remember { mutableStateOf<Int?>(null) }
+    var deleteConfirmKey by remember { mutableStateOf<String?>(null) }
     fun reload() {
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
@@ -152,6 +155,30 @@ fun KnowledgeCardConfigEditScreen(
                 scope.launch(Dispatchers.IO) {
                     fsrsStore.removeSentenceKeys(listOf(entry.key))
                 }
+            }
+        }
+    }
+
+    /**
+     * 删除前的分流：只有真正练过（存在 FSRS 状态）的问答卡才弹「学习进度也会清除」确认，
+     * 未学习的卡直接删，少一次无意义打断；同时让编辑弹窗里的删除也走这条确认路径。
+     */
+    fun requestDeleteEntry(entry: Entry) {
+        if (entry.type != EntryType.CUSTOM) {
+            val index = config?.entries?.indexOfFirst { it.key == entry.key } ?: -1
+            if (index >= 0) deleteEntry(index)
+            return
+        }
+        scope.launch {
+            val hasProgress = withContext(Dispatchers.IO) {
+                fsrsStore.awaitLoaded()
+                fsrsStore.getSentence(entry.key) != null
+            }
+            if (hasProgress) {
+                deleteConfirmKey = entry.key
+            } else {
+                val index = config?.entries?.indexOfFirst { it.key == entry.key } ?: -1
+                if (index >= 0) deleteEntry(index)
             }
         }
     }
@@ -210,7 +237,7 @@ fun KnowledgeCardConfigEditScreen(
 
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(26.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
                 config == null -> Text(
                     stringResource(R.string.knowledge_card_config_missing),
@@ -239,7 +266,9 @@ fun KnowledgeCardConfigEditScreen(
                                     editorEntry = entry
                                     editorIndex = index
                                 },
-                                onDelete = { deleteEntry(index) },
+                                onDelete = {
+                                    requestDeleteEntry(entry)
+                                },
                             )
                         }
                     }
@@ -278,6 +307,21 @@ fun KnowledgeCardConfigEditScreen(
                     }
                 }
             }
+        }
+    }
+
+    AnimatedOverlayPresence(visible = deleteConfirmKey != null) {
+        deleteConfirmKey?.let { key ->
+            DeleteConfirmDialog(
+                title = stringResource(R.string.delete_card),
+                message = stringResource(R.string.knowledge_card_config_entry_delete_confirm),
+                onConfirm = {
+                    deleteConfirmKey = null
+                    val index = config?.entries?.indexOfFirst { it.key == key } ?: -1
+                    if (index >= 0) deleteEntry(index)
+                },
+                onDismiss = { deleteConfirmKey = null },
+            )
         }
     }
 
@@ -336,7 +380,7 @@ fun KnowledgeCardConfigEditScreen(
                 onDelete = editorIndex?.let {
                     {
                         editorEntry = null
-                        deleteEntry(it)
+                        requestDeleteEntry(entry)
                     }
                 },
                 onConvertToQa = if (entry.type == EntryType.BUILTIN && editorIndex != null) {
@@ -379,6 +423,8 @@ private fun EntryRow(
             .pressClick(tier = PressTier.Card, onClick = onClick),
         shape = SmoothRoundedCornerShape(16.dp),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
+        // 配置列表逐行项：纯染色，不跑逐卡模糊
+        backdrop = false
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
@@ -482,6 +528,50 @@ internal suspend fun addQaCardToArticleConfig(
             answer = a,
         )
     }
+    val saved = store.saveConfig(article.id, config.copy(entries = next)) ?: return@withContext null
+    saved.configs.firstOrNull { it.id == config.id }
+}
+
+/**
+ * 文章详情页长按「句子卡」的落库入口。
+ *
+ * 段落内按 `treatNewlineAsSentence = false` 切句：段落里的单换行通常是 PDF/粘贴的软换行，
+ * 不是句子边界；仍按句末标点切，因此「①…并由细胞 / 和细胞产物构成；」会作为一张完整句子卡。
+ * 没有当前配置时与问答卡入口一致：先按全部原句建一套并设为当前，保证卡片立刻能练到。
+ *
+ * @return 保存后的配置；段落里没有合格句或写盘失败时返回 null。
+ */
+internal suspend fun addSentenceCardsToArticleConfig(
+    store: KnowledgeCardConfigStore,
+    article: Article,
+    paragraph: String,
+    defaultConfigName: (Int) -> String,
+): KnowledgeCardConfigStore.Config? = withContext(Dispatchers.IO) {
+    val texts = SentenceSplitter.split(paragraph, treatNewlineAsSentence = false)
+        .map { it.trim() }
+        .filter { SentenceSelector.isEligible(it) }
+        .distinct()
+    if (texts.isEmpty()) return@withContext null
+    val state = store.articleState(article.id)
+    val config = state.selected ?: run {
+        val entries = SentenceSelector.candidates(article).map { pick ->
+            Entry(EntryType.BUILTIN, pick.key, "", pick.text)
+        }
+        val saved = store.saveConfig(
+            article.id,
+            KnowledgeCardConfigStore.Config(0L, defaultConfigName(state.configs.size + 1), 0L, entries),
+        ) ?: return@withContext null
+        val created = saved.configs.maxByOrNull { it.id } ?: return@withContext null
+        store.setSelected(article.id, created.id)
+        created
+    }
+    var next = config.entries
+    for (text in texts) {
+        val key = SentenceSelector.sentenceKey(article.id, text)
+        if (next.any { it.key == key }) continue
+        next = next + Entry(EntryType.BUILTIN, key, "", text)
+    }
+    if (next.size == config.entries.size) return@withContext config
     val saved = store.saveConfig(article.id, config.copy(entries = next)) ?: return@withContext null
     saved.configs.firstOrNull { it.id == config.id }
 }

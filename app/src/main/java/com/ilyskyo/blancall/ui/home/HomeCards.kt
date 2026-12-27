@@ -31,12 +31,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.tan
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.semantics.contentDescription
@@ -118,18 +122,19 @@ internal fun HomeSearchBar(
                 .semantics { contentDescription = settingsLabel },
             contentPadding = PaddingValues(0.dp)
         ) {
-            SettingsGearIcon(color = MaterialTheme.colorScheme.onSurface)
+            SettingsGearIcon(color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 
 /**
- * 自绘设置齿轮图标（22dp、圆滑线框）：
- * - 8 齿，齿顶/齿根各留一段圆弧，中间用 smoothstep 平滑过渡——整条轮廓没有
- *   一个直角，小尺寸下也不会出现锯齿轮廓；
- * - 描边 1.5dp、圆角连接，和 Logo / 手写笔同一套线描边语言；
- * - 中心孔半径 3.0，孔大、线细，48dp 方钮里仍然轻盈。
+ * 自绘设置齿轮图标（22dp、圆角直齿轮）：
+ * - 8 齿，齿顶/齿根直边，每个转角用二次贝塞尔倒圆——保留原有圆角齿轮的形，
+ *   和文件夹 / 导入导出 / 对话气泡同一套圆角几何语言；
+ * - 整枚字形缩到 18.4/24（齿顶 8.4 / 齿根 6.4 / 中心孔 3.1，描边 1.6），
+ *   与左邻搜索图标（约 17.5/24）体量相当，不再压过搜索栏；
+ * - 颜色走 onSurfaceVariant，与搜索图标、底栏未选中图标同一档灰度。
  */
 @Composable
 internal fun SettingsGearIcon(color: Color, modifier: Modifier = Modifier) {
@@ -138,47 +143,70 @@ internal fun SettingsGearIcon(color: Color, modifier: Modifier = Modifier) {
         val c = center
         val teeth = 8
         val period = 360f / teeth
-        val tipRadius = 9.3f * sc
-        val rootRadius = 7.3f * sc
-        val tipHalf = 9.5f                        // 齿顶圆弧半角
-        val rootHalf = 15.5f                      // 齿根圆弧半角
+        val tipRadius = 8.4f * sc
+        val rootRadius = 6.4f * sc
+        val tipHalf = 8.5f                        // 齿顶平段半角
+        val rootHalf = 13.5f                      // 齿根平段半角
+        val fillet = 0.75f * sc                    // 转角倒圆半径
 
-        fun smoothstep(t: Float): Float {
-            val x = t.coerceIn(0f, 1f)
-            return x * x * (3f - 2f * x)
-        }
-
-        fun radiusAt(deg: Float): Float {
-            val offset = ((deg + period / 2f) % period) - period / 2f
-            val u = abs(offset)
-            return when {
-                u <= tipHalf -> tipRadius
-                u >= rootHalf -> rootRadius
-                else -> tipRadius + (rootRadius - tipRadius) *
-                    smoothstep((u - tipHalf) / (rootHalf - tipHalf))
+        // 1) 齿轮控制点：每个齿 4 个角（齿顶左右、齿根左右），按顺时针排成闭环
+        val verts = ArrayList<Offset>(teeth * 4)
+        for (k in 0 until teeth) {
+            val base = k * period
+            listOf(
+                (base - tipHalf) to tipRadius,
+                (base + tipHalf) to tipRadius,
+                (base + rootHalf) to rootRadius,
+                (base + period - rootHalf) to rootRadius
+            ).forEach { (deg, r) ->
+                val rad = Math.toRadians((deg - 90f).toDouble())
+                verts.add(
+                    Offset(
+                        c.x + (r * cos(rad)).toFloat(),
+                        c.y + (r * sin(rad)).toFloat()
+                    )
+                )
             }
         }
 
-        // 按 1.5° 采样闭合轮廓：smoothstep 在齿顶、齿根两端导数都为 0，
-        // 采样点之间不会有肉眼可见的折角
-        val steps = 240
+        // 2) 每个转角沿两条邻边各收 d = r / tan(内角/2)，再用顶点作控制点倒圆
         val path = Path()
-        for (i in 0..steps) {
-            val deg = i * 360f / steps
-            val rad = Math.toRadians((deg - 90f).toDouble())
-            val r = radiusAt(deg)
-            val x = c.x + (r * cos(rad)).toFloat()
-            val y = c.y + (r * sin(rad)).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val n = verts.size
+        for (i in 0 until n) {
+            val prev = verts[(i - 1 + n) % n]
+            val v = verts[i]
+            val next = verts[(i + 1) % n]
+            val toPrev = prev - v
+            val toNext = next - v
+            val lp = hypot(toPrev.x, toPrev.y)
+            val ln = hypot(toNext.x, toNext.y)
+            if (lp < 1e-4f || ln < 1e-4f) continue
+            val ux1 = toPrev.x / lp
+            val uy1 = toPrev.y / lp
+            val ux2 = toNext.x / ln
+            val uy2 = toNext.y / ln
+            val angle = acos((ux1 * ux2 + uy1 * uy2).coerceIn(-1f, 1f))
+            val tanHalf = tan(angle / 2f)
+            val d = if (tanHalf > 1e-3f) {
+                min(fillet / tanHalf, min(lp, ln) * 0.45f)
+            } else {
+                min(lp, ln) * 0.45f
+            }
+            val ax = v.x + ux1 * d
+            val ay = v.y + uy1 * d
+            val bx = v.x + ux2 * d
+            val by = v.y + uy2 * d
+            if (i == 0) path.moveTo(ax, ay) else path.lineTo(ax, ay)
+            path.quadraticTo(v.x, v.y, bx, by)
         }
         path.close()
         val stroke = Stroke(
-            width = 1.5f * sc,
+            width = 1.6f * sc,
             cap = StrokeCap.Round,
             join = StrokeJoin.Round
         )
         drawPath(path, color = color, style = stroke)
-        drawCircle(color = color, radius = 3.0f * sc, center = c, style = stroke)
+        drawCircle(color = color, radius = 3.1f * sc, center = c, style = stroke)
     }
 }
 
@@ -564,6 +592,13 @@ internal const val HOME_PULL_HAPTIC_FRACTION = 0.55f
  */
 internal fun shouldAccumulateHomePull(source: NestedScrollSource): Boolean =
     source == NestedScrollSource.Drag
+
+/**
+ * 松手时是否把这次下拉当成「刷新」：与到位触感同一条线（[HOME_PULL_HAPTIC_FRACTION]）。
+ * 手先感到「到位」，松手才刷新；没到线的下拉只露出品牌区再回弹，不触发刷新。
+ */
+internal fun shouldTriggerHomeRefresh(offsetFraction: Float): Boolean =
+    offsetFraction >= HOME_PULL_HAPTIC_FRACTION
 
 /**
  * 「学习数据」悬浮弹窗：仅当用户**刚做完一次练习**且首页没有学习数据卡片时弹出。

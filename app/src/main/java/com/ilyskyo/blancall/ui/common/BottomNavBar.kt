@@ -492,7 +492,6 @@ fun BottomNavBar(
     val fallbackTint = if (isDark) Color.Black.copy(alpha = 0.92f)
     else Color.White.copy(alpha = 0.86f)
     val borderColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.08f)
-    val indicatorBorder = if (isDark) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.80f)
     val indicatorBase = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
 
     // 手指高光位置（栏内容区坐标）；只在 draw 里读取。
@@ -596,10 +595,9 @@ fun BottomNavBar(
 
                 // ── 选中指示器玻璃（按压时允许越出栏边）──
                 //
-                // 铁律只有一条：**缩放必须放在这一层 graphicsLayer 上，不能只写进 `layerBlock`**。
-                // `layerBlock` 只作用于 drawBackdrop 画出来的玻璃，外面那圈 1.5dp 描边不跟着胀
-                // ⇒ 按压时玻璃 78dp、描边还停在 56dp，屏幕上同时出现大、小两个框 ——
-                // 用户 2026-10-26 报的「多出来的那条框线」就是它。整层一起缩放，永远只有一个轮廓。
+                // 缩放必须放在这一层 graphicsLayer 上，不能只写进 `layerBlock`：
+                // `layerBlock` 只作用于 drawBackdrop 画出来的玻璃，外层的投影/高光不跟着胀
+                // ⇒ 按压时玻璃胀了、阴影还停在原地，轮廓对不上。整层一起缩放，永远只有一个轮廓。
                 //
                 // 不要给这一层加 `clip(barShape)`：2026-10-26 试过，按住时胶囊上下被栏高框死，
                 // 用户当场否掉（「上一个版本不是这样的」）。按压越出栏边本来就是要有。
@@ -677,20 +675,6 @@ fun BottomNavBar(
                                     .background(accent.copy(alpha = if (isDark) 0.35f else 0.24f))
                             )
                         }
-                        // 描边与玻璃同层缩放：它不是「框」，是玻璃的边沿。
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .clip(indicatorShape)
-                                .drawBehind {
-                                    drawRoundRect(
-                                        color = indicatorBorder,
-                                        size = size,
-                                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                                        style = Stroke(width = 1.5.dp.toPx()),
-                                    )
-                                }
-                        )
                     }
                 }
 

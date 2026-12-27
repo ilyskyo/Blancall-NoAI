@@ -113,7 +113,7 @@ internal fun ReadingSettingsSheet(
                 runCatching { sheetState.hide() }
                 // hide() 可能抛（状态被 veto、协程被取消），一抛就没有 currentValue 变化来唤醒本 effect，
                 // 两个 key 也不再变动 —— 面板会永远浮在那里，scrim 吃掉整页输入。
-                // 兜底直接收掉：宁可少播一次退场，也不留孤儿面板（这个形状 ModePickerPopup 踩过）。
+                // 兜底直接收掉：宁可少播一次退场，也不留孤儿面板（这个形状 PracticeModePickerSheet 踩过）。
                 if (!visible && sheetState.currentValue != SheetValue.Hidden) alive = false
             }
         }

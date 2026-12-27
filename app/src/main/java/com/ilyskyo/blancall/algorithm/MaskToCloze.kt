@@ -40,8 +40,10 @@ object MaskToCloze {
                 val s = maxOf(absStart, sentence.startIndex)
                 val e = minOf(absEnd, sentence.endIndex)
                 if (s >= e) continue
-                val a = s - sentence.startIndex
-                val b = e - sentence.startIndex
+                // 规范句可能折叠了软换行：不能用「原文偏移 - 句首」直接当句内偏移，
+                // 必须走 span 的原文→规范文本映射（否则跨软换行的空会落在错误字符上）。
+                val a = sentence.textOffsetAt(s)
+                val b = sentence.textOffsetAt(e)
                 if (a in 0..sentence.text.length && b in 0..sentence.text.length && b > a) {
                     out += SentenceRange(idx, a, b)
                 }

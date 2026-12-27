@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -120,7 +121,15 @@ private fun buildLightColorScheme(
     )
 }
 
-private fun buildDarkColorScheme(accent: AccentPreset, flatBackground: Boolean): ColorScheme {
+/**
+ * 深色色板。
+ *
+ * 深色固定走「纯黑页面底 + 提亮一档的卡片面」（BackgroundDark #000 → SurfaceDark #1C1C1E），
+ * 不再跟随 `flatBackground`：那个开关描述的是浅色模式里「整页发灰」的观感取舍，
+ * 而深色下同色底会让卡片只剩一条 1px 细描边可辨（面差 0，描边对比约 1.4:1），
+ * 整个页面糊成一张灰板。纯黑底分层的观感与 iOS 深色一致，也更省 OLED 电。
+ */
+private fun buildDarkColorScheme(accent: AccentPreset): ColorScheme {
     val derivedSecondaryContainer = derivedSecondaryContainer(accent.primaryContainerDark, SurfaceDark)
     val (_, tertiaryDark) = tertiaryFromAccent(accent.primaryLight.toArgb(), accent.primaryDark.toArgb())
     val tertiaryContainer = Color(ColorMath.darken(tertiaryDark.toArgb(), 0.55f))
@@ -137,7 +146,7 @@ private fun buildDarkColorScheme(accent: AccentPreset, flatBackground: Boolean):
         onTertiary = Color(ColorMath.readableOn(tertiaryDark.toArgb())),
         tertiaryContainer = tertiaryContainer,
         onTertiaryContainer = Color(ColorMath.blend(ColorMath.WHITE, tertiaryDark.toArgb(), 0.80f)),
-        background = if (flatBackground) SurfaceDark else BackgroundDark,
+        background = BackgroundDark,
         onBackground = OnBackgroundDark,
         surface = SurfaceDark,
         onSurface = OnSurfaceDark,
@@ -260,7 +269,7 @@ fun BlancallTheme(
     val baseScheme = when {
         useDynamic && darkTheme && dynamicDark != null -> dynamicDark
         useDynamic && !darkTheme && dynamicLight != null -> dynamicLight
-        darkTheme -> buildDarkColorScheme(accent, appearance.flatBackground)
+        darkTheme -> buildDarkColorScheme(accent)
         else -> buildLightColorScheme(accent, appearance.beigeBackground, appearance.flatBackground)
     }
     val hueSource = dynamicLight?.primary?.toArgb() ?: accent.primaryLight.toArgb()
@@ -272,20 +281,7 @@ fun BlancallTheme(
     // （背景在溶、次级文字和卡片描边已经换完了）。时长同时由 260 压到 180ms —— 白→黑
     // 的颜色插值必然经过 50% 灰，插得越久那段「闪灰」越像故障。
     val schemeFade = MotionFade.color(MotionFade.themeSwitch)
-    val colorScheme = baseScheme.copy(
-        background = animateColorAsState(baseScheme.background, schemeFade, label = "themeBg").value,
-        onBackground = animateColorAsState(baseScheme.onBackground, schemeFade, label = "themeOnBg").value,
-        surface = animateColorAsState(baseScheme.surface, schemeFade, label = "themeSurface").value,
-        onSurface = animateColorAsState(baseScheme.onSurface, schemeFade, label = "themeOnSurface").value,
-        surfaceVariant = animateColorAsState(baseScheme.surfaceVariant, schemeFade, label = "themeSurfVar").value,
-        onSurfaceVariant = animateColorAsState(baseScheme.onSurfaceVariant, schemeFade, label = "themeOnSurfVar").value,
-        primary = animateColorAsState(baseScheme.primary, schemeFade, label = "themePrimary").value,
-        onPrimary = animateColorAsState(baseScheme.onPrimary, schemeFade, label = "themeOnPrimary").value,
-        secondaryContainer = animateColorAsState(baseScheme.secondaryContainer, schemeFade, label = "themeSecCont").value,
-        tertiary = animateColorAsState(baseScheme.tertiary, schemeFade, label = "themeTertiary").value,
-        outline = animateColorAsState(baseScheme.outline, schemeFade, label = "themeOutline").value,
-        outlineVariant = animateColorAsState(baseScheme.outlineVariant, schemeFade, label = "themeOutlineVar").value,
-    )
+    val colorScheme = animateColorScheme(baseScheme, schemeFade)
 
     // 系统栏图标极性跟随同一条溶开：底色走到中点才翻转。
     // 立刻翻 → 浅色字还压在没变深的底上；等动画放完才翻 → 读成两个各拍各的动画。
@@ -338,3 +334,61 @@ fun BlancallTheme(
         )
     }
 }
+
+/**
+ * 色板逐项溶开（明暗 / 强调色 / Material You 动态取色切换时用）。
+ *
+ * 旧实现只插值 12 个角色：背景在 180ms 里慢慢变黑，但卡片容器（surfaceContainer*）、
+ * 选中态容器（primaryContainer）、错误面、反色面全部在首帧硬跳 —— 同屏上两套节奏打架，
+ * 切换看起来像卡了一下。这里补齐 [ColorScheme] 全部 36 个角色，让整屏色面走同一段插值。
+ * 只在切换那 180ms 内有逐帧重组，静止期不产生额外工作。
+ */
+@Composable
+private fun fadeSchemeColor(
+    target: Color,
+    spec: FiniteAnimationSpec<Color>,
+    label: String,
+): Color = animateColorAsState(target, spec, label = label).value
+
+@Composable
+private fun animateColorScheme(
+    target: ColorScheme,
+    spec: FiniteAnimationSpec<Color>,
+): ColorScheme = target.copy(
+    primary = fadeSchemeColor(target.primary, spec, "themePrimary"),
+    onPrimary = fadeSchemeColor(target.onPrimary, spec, "themeOnPrimary"),
+    primaryContainer = fadeSchemeColor(target.primaryContainer, spec, "themePrimaryContainer"),
+    onPrimaryContainer = fadeSchemeColor(target.onPrimaryContainer, spec, "themeOnPrimaryContainer"),
+    inversePrimary = fadeSchemeColor(target.inversePrimary, spec, "themeInversePrimary"),
+    secondary = fadeSchemeColor(target.secondary, spec, "themeSecondary"),
+    onSecondary = fadeSchemeColor(target.onSecondary, spec, "themeOnSecondary"),
+    secondaryContainer = fadeSchemeColor(target.secondaryContainer, spec, "themeSecondaryContainer"),
+    onSecondaryContainer = fadeSchemeColor(target.onSecondaryContainer, spec, "themeOnSecondaryContainer"),
+    tertiary = fadeSchemeColor(target.tertiary, spec, "themeTertiary"),
+    onTertiary = fadeSchemeColor(target.onTertiary, spec, "themeOnTertiary"),
+    tertiaryContainer = fadeSchemeColor(target.tertiaryContainer, spec, "themeTertiaryContainer"),
+    onTertiaryContainer = fadeSchemeColor(target.onTertiaryContainer, spec, "themeOnTertiaryContainer"),
+    background = fadeSchemeColor(target.background, spec, "themeBackground"),
+    onBackground = fadeSchemeColor(target.onBackground, spec, "themeOnBackground"),
+    surface = fadeSchemeColor(target.surface, spec, "themeSurface"),
+    onSurface = fadeSchemeColor(target.onSurface, spec, "themeOnSurface"),
+    surfaceVariant = fadeSchemeColor(target.surfaceVariant, spec, "themeSurfaceVariant"),
+    onSurfaceVariant = fadeSchemeColor(target.onSurfaceVariant, spec, "themeOnSurfaceVariant"),
+    surfaceTint = fadeSchemeColor(target.surfaceTint, spec, "themeSurfaceTint"),
+    inverseSurface = fadeSchemeColor(target.inverseSurface, spec, "themeInverseSurface"),
+    inverseOnSurface = fadeSchemeColor(target.inverseOnSurface, spec, "themeInverseOnSurface"),
+    error = fadeSchemeColor(target.error, spec, "themeError"),
+    onError = fadeSchemeColor(target.onError, spec, "themeOnError"),
+    errorContainer = fadeSchemeColor(target.errorContainer, spec, "themeErrorContainer"),
+    onErrorContainer = fadeSchemeColor(target.onErrorContainer, spec, "themeOnErrorContainer"),
+    outline = fadeSchemeColor(target.outline, spec, "themeOutline"),
+    outlineVariant = fadeSchemeColor(target.outlineVariant, spec, "themeOutlineVariant"),
+    scrim = fadeSchemeColor(target.scrim, spec, "themeScrim"),
+    surfaceBright = fadeSchemeColor(target.surfaceBright, spec, "themeSurfaceBright"),
+    surfaceContainer = fadeSchemeColor(target.surfaceContainer, spec, "themeSurfaceContainer"),
+    surfaceContainerHigh = fadeSchemeColor(target.surfaceContainerHigh, spec, "themeSurfaceContainerHigh"),
+    surfaceContainerHighest = fadeSchemeColor(target.surfaceContainerHighest, spec, "themeSurfaceContainerHighest"),
+    surfaceContainerLow = fadeSchemeColor(target.surfaceContainerLow, spec, "themeSurfaceContainerLow"),
+    surfaceContainerLowest = fadeSchemeColor(target.surfaceContainerLowest, spec, "themeSurfaceContainerLowest"),
+    surfaceDim = fadeSchemeColor(target.surfaceDim, spec, "themeSurfaceDim"),
+)

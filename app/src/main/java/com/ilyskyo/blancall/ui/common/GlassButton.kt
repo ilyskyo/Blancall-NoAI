@@ -18,10 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.ilyskyo.blancall.ui.theme.Dimens
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import com.ilyskyo.blancall.ui.theme.isBlancallDark
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -48,7 +52,7 @@ fun GlassButton(
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     }
-    val shape = SmoothRoundedCornerShape(14.dp)
+    val shape = SmoothRoundedCornerShape(Dimens.radiusPanel)
     // 按压反馈走统一档（缩放＋亮度＋焦点/悬停），涟漪退出这里。
     // 改造前这个组件是**显式** `indication = ripple()` —— 全 app 唯一主动要涟漪的地方，
     // 而它是一块 14dp 圆角的玻璃面，水波从文字底下铺开的观感和「玻璃被按下去」是两种语言。
@@ -66,6 +70,10 @@ fun GlassButton(
             .clip(shape)
             .background(bgColor)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape)
+            // 语义必须在 clickable **外层**并合并子节点：文字按钮读出文字，纯图标按钮
+            // 把子节点的 contentDescription 合并上来；若挂在 clickable 内层或只挂在
+            // AppIcon 上，都会落成不可点的独立节点。role 与点击动作一起并到这一层。
+            .semantics(mergeDescendants = true) { role = Role.Button }
             .clickable(
                 interactionSource = src,
                 indication = null,

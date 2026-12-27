@@ -153,22 +153,18 @@ class PracticeContentOpsTest {
     }
 
     @Test
-    fun `聚焦窗口_逗号结尾的换行分句不粘连`() {
-        // 「每句一行、行尾是逗号」的文章（高考必背源文件风格）：切片必须带上句末那个换行，
-        // 否则窗口文本里相邻两句会粘成一句，挖空就跑到别的句子上去了
+    fun `逗号结尾的软换行行属于同一句`() {
+        // 规范切句（2026-12-15）：行尾只有逗号属于句内软换行，相邻行合成同一句；
+        // 不再把每行硬切成一句（避免「和细胞产物构成；」半句独立成句）。
         val byLine = "甲乙丙丁，戊己庚辛\n壬癸子丑，寅卯辰巳\n午未申酉，戌亥甲乙"
         val sents = SentenceSplitter.splitWithPositions(byLine)
+        assertEquals(1, sents.size)
+        assertEquals("甲乙丙丁，戊己庚辛壬癸子丑，寅卯辰巳午未申酉，戌亥甲乙", sents[0].text)
 
-        val one = PracticeContentOps.focusWindow(byLine, focusSentence = 1, radius = 0)!!
-        assertEquals(sents[1].text, one.section.text.trim())
-
-        val three = PracticeContentOps.focusWindow(byLine, focusSentence = 1, radius = 1)!!
-        assertEquals(3, three.sentenceCount)
-        assertEquals(
-            "窗口文本重新切句后仍是那 3 句，不能粘连",
-            sents.map { it.text },
-            SentenceSplitter.splitWithPositions(three.section.text).map { it.text }
-        )
+        val one = PracticeContentOps.focusWindow(byLine, focusSentence = 0, radius = 0)!!
+        // focusWindow.section.text 保留原文切片（含软换行）；重新按规范切句仍是同一句
+        assertEquals(listOf(sents[0].text), SentenceSplitter.split(one.section.text).map { it.trim() })
+        assertEquals(1, SentenceSplitter.splitWithPositions(one.section.text).size)
     }
 
     @Test

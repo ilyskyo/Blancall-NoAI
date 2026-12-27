@@ -100,6 +100,7 @@ import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.CoachMark
 import com.ilyskyo.blancall.ui.common.CoachShape
 import com.ilyskyo.blancall.ui.common.coachAnchor
@@ -995,7 +996,7 @@ fun KnowledgeCardScreen(
                 when (state) {
                     0 -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            BlancallSpinner(size = 26.dp)
                         }
                     }
                     1 -> {

@@ -54,6 +54,7 @@ import com.ilyskyo.blancall.ui.common.TagChipUi
 import com.ilyskyo.blancall.ui.common.TagDot
 import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -255,6 +256,7 @@ fun TagPickerSheet(
                 }
             } else {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = newName,
                     onValueChange = {
                         newName = it

@@ -186,6 +186,9 @@ fun LiquidGlassPopupBackdrop(
         AndroidView(
             factory = { ctx ->
                 LiquidGlassView(ctx).apply {
+                    // 静态采样源：采样画布只在主题/光斑变化时更新，弹出 0→1 的动画每一帧
+                    // 不必重录光斑、重跑「模糊 + AGSL 折射」，玻璃只光栅化一次后走缓存。
+                    setSourceStatic(true)
                     setCornerRadius(cornerPx)
                     setRefractionHeight(refractPx)
                     setRefractionOffset(offsetPx)
@@ -221,6 +224,8 @@ fun LiquidGlassPopupBackdrop(
                     darkTintAlpha = tintAlphaDark,
                     lightTintAlpha = tintAlphaLight,
                 )
+                // 光斑（采样源）随主题/染色变化时 update 才会重跑：让玻璃重录一次
+                view.invalidateSource()
                 if (view.getTag(R.id.lg_bound_tag) == null) {
                     view.post {
                         if (view.isAttachedToWindow && view.getTag(R.id.lg_bound_tag) == null) {

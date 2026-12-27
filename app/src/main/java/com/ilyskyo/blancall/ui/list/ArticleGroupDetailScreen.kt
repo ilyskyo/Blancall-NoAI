@@ -59,6 +59,8 @@ import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
 import com.ilyskyo.blancall.ui.common.rememberDataReady
@@ -253,14 +255,18 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    // 跨文复习 / 问答默写不支持表格文章：组内含表格就置灰不可点
+                    val groupHasTable = articles.any { it.isTable }
                     Button(
                         onClick = { navController.navigate(AppRoutes.cross(joinedArticleIds = join)) },
+                        enabled = !groupHasTable,
                         shape = SmoothRoundedCornerShape(12.dp),
                     ) {
                         Text(stringResource(R.string.document_group_practice))
                     }
                     Button(
                         onClick = { navController.navigate(AppRoutes.qaDictationGroup(joinedArticleIds = join)) },
+                        enabled = !groupHasTable,
                         shape = SmoothRoundedCornerShape(12.dp),
                     ) {
                         Text(stringResource(R.string.qa_dictation))
@@ -277,14 +283,13 @@ fun ArticleGroupDetailScreen(navController: NavController, groupId: Long) {
 
             if (!groupsReady || !articlesReady) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else if (articles.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.document_group_empty_articles),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    BlancallEmptyState(
+                        icon = AppIconKind.ArticleGroup,
+                        title = stringResource(R.string.document_group_empty_articles),
                     )
                 }
             } else {

@@ -60,6 +60,8 @@ internal object LearningDataReloader {
         "knowledge_card.json",
         // TagStore：每次 readDataLocked() 读盘
         "tags.json",
+        // QaSessionStore：只在进入问答默写时 read() 一次，没有常驻内存镜像
+        "qa_session.json",
     )
 
     /** 重载覆盖的备份文件全集：守卫测试断言它与 [BackupManager.ROOT_DATA_FILES] 完全相等 */

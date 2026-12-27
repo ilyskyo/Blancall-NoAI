@@ -95,7 +95,12 @@ internal fun WordClozeContent(
                     Text(sentence.text, style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onBackground)
                 } else {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), shape = SmoothRoundedCornerShape(16.dp)) {
+                    // 练习页无氛围背景，逐句卡也不该跑 GPU 模糊：纯半透明染色
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = SmoothRoundedCornerShape(16.dp),
+                        backdrop = false
+                    ) {
                         Column(Modifier.padding(12.dp)) {
                             Text(sentence.text, style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onBackground)
@@ -412,7 +417,9 @@ internal fun BlankCountWarningBanner(
         modifier = Modifier.fillMaxWidth(),
         shape = SmoothRoundedCornerShape(10.dp),
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        containerAlpha = 0.7f
+        containerAlpha = 0.7f,
+        // 练习页无氛围背景：警示条不需要磨砂背板（也就没有可模糊的内容）
+        backdrop = false
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(

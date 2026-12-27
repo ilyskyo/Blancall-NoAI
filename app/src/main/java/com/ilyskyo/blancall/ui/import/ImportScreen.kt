@@ -57,6 +57,8 @@ import com.ilyskyo.blancall.algorithm.applyFirstLineIndent
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ilyskyo.blancall.algorithm.TableCodec
+import com.ilyskyo.blancall.ui.common.TableReadOnlyView
 import com.ilyskyo.blancall.util.FileTextExtractor
 import com.ilyskyo.blancall.util.ImportLimits
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,7 @@ import android.widget.Toast
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 
 /** 大文件阈值（字符数），超过则提示拆分以避免挖空时卡顿 */
 private const val LARGE_FILE_THRESHOLD = 5000
@@ -92,6 +95,8 @@ fun ImportScreen(navController: NavController) {
     // 可预览文件（TXT/PDF/DOCX/DOC/EPUB/HTML/RTF/MD）：导入后提供「预览文件」入口；
     // 预览返回后仍保留（rememberSaveable）
     var previewFileUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    // 表格文件（CSV/TSV/XLSX）解析出的结构化表格（TableCodec JSON）；空串 = 非表格
+    var tableJson by rememberSaveable { mutableStateOf("") }
     // 导入前选好的标签：文章此时还不存在，先留在表单里，写入成功后统一绑定
     var selectedTagIds by rememberSaveable { mutableStateOf(LongArray(0)) }
     var showTagSheet by remember { mutableStateOf(false) }
@@ -128,13 +133,17 @@ fun ImportScreen(navController: NavController) {
         saveContent: String,
         saveAuthor: String,
         /** true = 保存后直接进入该文章的「自定义挖空」编辑（用挖空页替换导入页，返回时回来源页） */
-        openClozeEditor: Boolean = false
+        openClozeEditor: Boolean = false,
+        /** 表格结构（仅表格文件导入时有值）；普通文本传空串 */
+        tableData: String = ""
     ) {
         val autoIndent = if (useFileImport) lastFileAutoIndent else true
         val contentOut =
             if (autoIndent && AppPrefs.autoIndentEnabled) applyFirstLineIndent(saveContent) else saveContent
         try {
-            val articleId = articleViewModel.insertArticleBlocking(saveTitle, contentOut, autoIndent, saveAuthor)
+            val articleId = articleViewModel.insertArticleBlocking(
+                saveTitle, contentOut, autoIndent, saveAuthor, tableData
+            )
             if (selectedTagIds.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
                     tagStore.setArticleTags(articleId, selectedTagIds.toSet())
@@ -172,9 +181,11 @@ fun ImportScreen(navController: NavController) {
                         FileTextExtractor.extractTextWithInfo(context, it)
                     }
                     val text = result.text
+                    // 表格：保留结构化数据；正文不截断（截断会破坏「正文偏移 → 单元格」的映射）
+                    tableJson = result.table?.let { TableCodec.encode(it) }.orEmpty()
                     // 上限由设置里的「导入大小限制」决定；关闭时 maxContentChars = Int.MAX_VALUE，不截断
                     val maxChars = ImportLimits.maxContentChars
-                    if (text.length > maxChars) {
+                    if (result.table == null && text.length > maxChars) {
                         Toast.makeText(context, resources.getQuantityString(
                         com.ilyskyo.blancall.R.plurals.import_truncated, text.length, text.length, maxChars,
                     ), Toast.LENGTH_LONG).show()
@@ -256,7 +267,7 @@ fun ImportScreen(navController: NavController) {
         ) {
             FilterChip(
                 selected = !useFileImport,
-                onClick = { useFileImport = false; fileLoaded = false; lastFileAutoIndent = true; imageNotice = null },
+                onClick = { useFileImport = false; fileLoaded = false; lastFileAutoIndent = true; imageNotice = null; tableJson = "" },
                 label = { Text(stringResource(com.ilyskyo.blancall.R.string.paste_text)) },
                 shape = SmoothRoundedCornerShape(8.dp),
                 colors = FilterChipDefaults.filterChipColors(
@@ -322,9 +333,14 @@ fun ImportScreen(navController: NavController) {
                           else MaterialTheme.colorScheme.primary,
             animationSpec = MotionFade.color(MotionFade.highlight)
         )
+        // 深色模式下输入框铺一档 surface（同 appOutlinedTextFieldColors）；标题框的基础底不能是透明，
+        // 否则纯黑上只剩线框。高亮态在深色下也用更实的容器色，保证文字对比。
+        val darkFieldFill = MaterialTheme.colorScheme.surface
         val highlightContainerColor by animateColorAsState(
-            targetValue = if (titleHighlight) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                          else Color.Transparent,
+            targetValue = if (titleHighlight) MaterialTheme.colorScheme.primaryContainer.copy(
+                alpha = if (com.ilyskyo.blancall.ui.theme.isBlancallDark()) 0.45f else 0.15f
+            )
+            else if (com.ilyskyo.blancall.ui.theme.isBlancallDark()) darkFieldFill else Color.Transparent,
             animationSpec = MotionFade.color(MotionFade.highlight)
         )
 
@@ -352,6 +368,7 @@ fun ImportScreen(navController: NavController) {
                 )
             )
             OutlinedTextField(
+                colors = appOutlinedTextFieldColors(),
                 value = author,
                 onValueChange = { author = it },
                 // 自适应单行标签：「作者（选填）」在部分窄屏上放不下会折行、把输入框撞高，导致两框不等高
@@ -439,19 +456,36 @@ fun ImportScreen(navController: NavController) {
 
             if (fileLoaded && content.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = SmoothRoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                    )
-                ) {
+                val tablePreview = remember(tableJson) { TableCodec.decode(tableJson) }
+                if (tablePreview != null) {
+                    // 表格文件：直接以表格界面预览。外框限高、框内滚动 ——
+                    // 圆角外框始终完整闭合（底边不会消失成两条断掉的竖线），保存按钮也不会被推远。
                     Text(
-                        text = pluralStringResource(com.ilyskyo.blancall.R.plurals.loaded_chars, content.length, content.length),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = stringResource(
+                            com.ilyskyo.blancall.R.string.table_dimensions,
+                            tablePreview.rowCount,
+                            tablePreview.colCount,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TableReadOnlyView(table = tablePreview, maxHeight = 320.dp)
+                } else {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = SmoothRoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        )
+                    ) {
+                        Text(
+                            text = pluralStringResource(com.ilyskyo.blancall.R.plurals.loaded_chars, content.length, content.length),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -466,6 +500,7 @@ fun ImportScreen(navController: NavController) {
             }
         } else {
             OutlinedTextField(
+                colors = appOutlinedTextFieldColors(),
                 value = content,
                 onValueChange = { content = it.take(ImportLimits.maxContentChars) },
                 label = { Text(stringResource(com.ilyskyo.blancall.R.string.paste_text_hint)) },
@@ -525,7 +560,7 @@ fun ImportScreen(navController: NavController) {
                     if (isSaving) return
                     isSaving = true
                     scope.launch {
-                        saveAndExit(title.trim(), content.trim(), author.trim(), openClozeEditor)
+                        saveAndExit(title.trim(), content.trim(), author.trim(), openClozeEditor, if (useFileImport) tableJson else "")
                     }
                 }
             }
@@ -537,23 +572,38 @@ fun ImportScreen(navController: NavController) {
                 // 页面正文已铺到屏底，只有这排固定按钮需要让位系统导航条
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // 按钮按文字长短自适应尺寸，整组居中（左右留白对称）；不再均分半屏把长文案挤成两行
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
         ) {
+            val saveOnlyLabel = stringResource(com.ilyskyo.blancall.R.string.save_only)
+            val saveClozeLabel = stringResource(com.ilyskyo.blancall.R.string.save_and_cloze)
+            // weight 只用来给「最大宽度」按比例分配上限（fill = false → 实际宽度随文字收缩，不撑满）：
+            // 两个按钮的份额按各自文字长短给，窄文案按钮不会被长文案挤，反之亦然
             Button(
                 onClick = { handleSaveClick(openClozeEditor = false) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(saveLabelWidthWeight(saveOnlyLabel), fill = false),
                 enabled = !isSaving,
                 shape = SmoothRoundedCornerShape(10.dp)
             ) {
-                Text(stringResource(com.ilyskyo.blancall.R.string.save_only))
+                Text(
+                    text = saveOnlyLabel,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             OutlinedButton(
                 onClick = { handleSaveClick(openClozeEditor = true) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(saveLabelWidthWeight(saveClozeLabel), fill = false),
                 enabled = !isSaving,
                 shape = SmoothRoundedCornerShape(10.dp)
             ) {
-                Text(stringResource(com.ilyskyo.blancall.R.string.save_and_cloze))
+                Text(
+                    text = saveClozeLabel,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
@@ -635,7 +685,7 @@ fun ImportScreen(navController: NavController) {
                         showTitleSuggestionDialog = false
                         titleSuggestionDismissed = true
                         isSaving = true
-                        scope.launch { saveAndExit(firstLine, content.trim(), author.trim(), pendingOpenClozeEditor) }
+                        scope.launch { saveAndExit(firstLine, content.trim(), author.trim(), pendingOpenClozeEditor, if (useFileImport) tableJson else "") }
                     },
                     shape = SmoothRoundedCornerShape(14.dp)
                 ) {
@@ -667,7 +717,7 @@ fun ImportScreen(navController: NavController) {
                     onClick = {
                         showLargeFileWarning = false
                         isSaving = true
-                        scope.launch { saveAndExit(title.trim(), content.trim(), author.trim(), pendingOpenClozeEditor) }
+                        scope.launch { saveAndExit(title.trim(), content.trim(), author.trim(), pendingOpenClozeEditor, if (useFileImport) tableJson else "") }
                     }
                 ) {
                     Text(stringResource(com.ilyskyo.blancall.R.string.save_anyway))
@@ -713,6 +763,7 @@ fun ImportScreen(navController: NavController) {
                     .verticalScroll(rememberScrollState())
             ) {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = content,
                     onValueChange = { content = it.take(ImportLimits.maxContentChars) },
                     modifier = Modifier
@@ -738,10 +789,31 @@ fun ImportScreen(navController: NavController) {
     }
 }
 
-/** PDF/Word 等富文档扩展名（导入后保持原文，不做首行缩进） */
-private val NO_AUTO_INDENT_EXT = setOf("pdf", "doc", "docx", "epub", "rtf", "html", "htm")
+/** PDF/Word/表格等富文档扩展名（导入后保持原文，不做首行缩进） */
+private val NO_AUTO_INDENT_EXT = setOf("pdf", "doc", "docx", "epub", "rtf", "html", "htm", "csv", "tsv", "xlsx", "xls")
 
 /** 根据文件名判断导入来源是否允许自动首行缩进（仅 txt/纯文本/未知 允许） */
+/**
+ * 按钮自适应宽度的分配权重 = 文字估算宽度 + 左右内边距预算（dp）。
+ *
+ * 只用来给 Row 分配「每颗按钮最多能拿到多少宽度」，配合 `fill = false`：
+ * 文字短的按钮只占文字宽，不会把剩下的空间空占；文字长的按钮能拿到与自己长度匹配的份额，
+ * 极端窄屏 + 大字体挤不下时才落到 Text 的省略号兜底，不会折行也不会硬撑出框。
+ */
+private fun saveLabelWidthWeight(label: String): Float {
+    var w = 0f
+    for (ch in label) {
+        w += when {
+            ch.code > 0xFF -> 17f
+            ch in 'A'..'Z' -> 11f
+            ch == ' ' -> 5f
+            else -> 8f
+        }
+    }
+    // 左右内边距各约 24dp + 余量
+    return w + 56f
+}
+
 private fun isAutoIndentFile(fileName: String?): Boolean {
     if (fileName == null) return true
     val ext = fileName.substringAfterLast('.', "").lowercase()

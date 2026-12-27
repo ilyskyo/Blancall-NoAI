@@ -25,12 +25,22 @@ internal const val MaxTitleDrag = 96f
 internal val MODE_ORDER = listOf(BlancallMode.SENTENCE, BlancallMode.WORD, BlancallMode.REVERSE)
 
 
-internal fun nextMode(m: BlancallMode): BlancallMode =
-    MODE_ORDER[(MODE_ORDER.indexOf(m) + 1) % MODE_ORDER.size]
+/**
+ * 下一模式；[allowed] 是本次可用模式子集（表格文章排除反向默写）。
+ * 当前模式不在子集里时回到子集第一个，避免 indexOf=-1 算出越界下标。
+ */
+internal fun nextMode(m: BlancallMode, allowed: List<BlancallMode> = MODE_ORDER): BlancallMode {
+    val list = allowed.ifEmpty { MODE_ORDER }
+    val i = list.indexOf(m)
+    return if (i < 0) list.first() else list[(i + 1) % list.size]
+}
 
 
-internal fun prevMode(m: BlancallMode): BlancallMode =
-    MODE_ORDER[(MODE_ORDER.indexOf(m) - 1 + MODE_ORDER.size) % MODE_ORDER.size]
+internal fun prevMode(m: BlancallMode, allowed: List<BlancallMode> = MODE_ORDER): BlancallMode {
+    val list = allowed.ifEmpty { MODE_ORDER }
+    val i = list.indexOf(m)
+    return if (i < 0) list.first() else list[(i - 1 + list.size) % list.size]
+}
 
 
 // ========== 双指缩放字号 ==========

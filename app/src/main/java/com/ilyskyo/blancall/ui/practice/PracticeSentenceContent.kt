@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -420,6 +421,11 @@ internal fun SentenceBlankInline(
     /** 空内被挖去的标点是否照原样显示（见 SentenceClozeContent 的同名参数） */
     showPunctuationHints: Boolean = false,
     /**
+     * 紧凑模式（表格单元格内）：不显示字数提示，占位符只占一行。
+     * 表格列宽可能只有三四个汉字，普通版「[N] 3 字 ＿＿＿＿」放不下会把下划线折成竖排。
+     */
+    compact: Boolean = false,
+    /**
      * 笔点该挖空时的动作（手机布局下弹底部书写板）。
      * 平板双栏不传：右栏本就是常驻作答区，弹层会盖住左侧原文，而默写要一边看句子一边写。
      */
@@ -467,7 +473,7 @@ internal fun SentenceBlankInline(
         }
         Spacer(Modifier.width(4.dp))
         // 字数提示：紧贴序号，用最弱的一级文字 —— 它回答"要背多少"，不该比句子本身显眼
-        if (!isSubmitted && lengthHint != null) {
+        if (!isSubmitted && lengthHint != null && !compact) {
             Text(
                 pluralStringResource(
                     com.ilyskyo.blancall.R.plurals.hint_length_badge,
@@ -545,10 +551,16 @@ internal fun SentenceBlankInline(
                     BlancallGenerator.hasBlankedPunctuation(blank.originalText)
                 ) {
                     BlancallGenerator.punctuationSkeleton(blank.originalText)
-                } else "＿＿＿＿"
-                Text(placeholder,
+                } else if (compact) "＿＿" else "＿＿＿＿"
+                Text(
+                    placeholder,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 格内窄列不许折行：一行下划线才是「一个空」，折成三行会像三处挖空
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                )
                 HintGhost(if (isSubmitted) null else hintChar)
             }
         }

@@ -105,6 +105,7 @@ import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.DailyTrendChart
 import com.ilyskyo.blancall.ui.common.GaugeProgress
 import com.ilyskyo.blancall.ui.common.GlassButton
@@ -560,7 +561,7 @@ fun StudyFlowScreen(navController: NavController) {
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(Modifier.size(28.dp))
+                        BlancallSpinner(size = 26.dp)
                     }
                 } else {
                 LazyColumn(
@@ -988,8 +989,8 @@ private fun FlowSummaryCard(
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 FlowMiniStat(stringResource(R.string.flow_summary_active), activeCount)
-                FlowMiniStat(stringResource(R.string.flow_summary_overdue), overdueCount, Macaron.review().accent)
-                FlowMiniStat(stringResource(R.string.flow_summary_paused), pausedCount, Macaron.neutral().accent)
+                FlowMiniStat(stringResource(R.string.flow_summary_overdue), overdueCount, Macaron.review().ink)
+                FlowMiniStat(stringResource(R.string.flow_summary_paused), pausedCount, Macaron.neutral().ink)
             }
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
@@ -1030,14 +1031,15 @@ private fun FlowMiniStat(label: String, value: Int, accent: Color = MaterialThem
 }
 
 @Composable
-internal fun SurfacePill(text: String, color: Color) {
+internal fun SurfacePill(text: String, color: Color, ink: Color = color) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.16f))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = color)
+        // 文字用 ink 档：马卡龙 accent 只适合做 16% 底，11sp 文字压不住浅底
+        Text(text, style = MaterialTheme.typography.labelSmall, color = ink)
     }
 }
 
@@ -1095,7 +1097,9 @@ private fun FlowForecastCard(forecast: List<Int>, now: Long) {
                         animationSpec = MotionFade.number(MotionFade.scoreReveal, staggerDelayMs(index)),
                         label = "flowBar$index"
                     )
-                    val accent = if (index == 0) Macaron.continueP().accent else MaterialTheme.colorScheme.primary
+                    // 柱体用 accent（装饰），计数文字用 ink（同族深色，≥4.5:1）
+                    val barAccent = if (index == 0) Macaron.continueP().accent else MaterialTheme.colorScheme.primary
+                    val textAccent = if (index == 0) Macaron.continueP().ink else MaterialTheme.colorScheme.primary
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -1103,7 +1107,7 @@ private fun FlowForecastCard(forecast: List<Int>, now: Long) {
                         Text(
                             if (count > 0) "$count" else "",
                             style = MaterialTheme.typography.labelSmall,
-                            color = accent
+                            color = textAccent
                         )
                         Spacer(Modifier.height(4.dp))
                         Box(
@@ -1112,7 +1116,7 @@ private fun FlowForecastCard(forecast: List<Int>, now: Long) {
                                 .height((5f + 46f * progress).dp)
                                 .clip(SmoothRoundedCornerShape(6.dp))
                                 .background(
-                                    if (count > 0) accent.copy(alpha = if (index == 0) 0.85f else 0.45f)
+                                    if (count > 0) barAccent.copy(alpha = if (index == 0) 0.85f else 0.45f)
                                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                 )
                         )
@@ -1315,6 +1319,7 @@ private fun FlowGroupHeader(
     todayLater: Int = 0,
 ) {
     val accent = phaseAccent(phase)
+    val ink = phaseInk(phase)
     val formatter = dateFormatter()
     val weekdayFormatter = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
     val dateText = remember(anchorDue, formatter, weekdayFormatter) {
@@ -1358,7 +1363,7 @@ private fun FlowGroupHeader(
                     dayText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent
+                    color = ink
                 )
             }
         }
@@ -1369,7 +1374,7 @@ private fun FlowGroupHeader(
                     phaseLabel(phase),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent
+                    color = ink
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -1451,6 +1456,7 @@ internal fun FlowTaskRow(
     showManagement: Boolean = true,
 ) {
     val accent = phaseAccent(task.phase)
+    val ink = phaseInk(task.phase)
     val paused = task.phase == StudyFlow.Phase.PAUSED
     val cardColor = flowCardColor(task.phase)
     Row(
@@ -1545,7 +1551,7 @@ internal fun FlowTaskRow(
                             phaseHeadline(task),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = accent
+                            color = ink
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
@@ -1644,6 +1650,19 @@ internal fun phaseAccent(phase: StudyFlow.Phase): Color = when (phase) {
     StudyFlow.Phase.OVERDUE -> Macaron.review().accent
     StudyFlow.Phase.TODAY -> Macaron.warn().accent
     StudyFlow.Phase.TOMORROW -> Macaron.info().accent
+    StudyFlow.Phase.THIS_WEEK, StudyFlow.Phase.LATER -> MaterialTheme.colorScheme.primary
+    StudyFlow.Phase.PAUSED -> MaterialTheme.colorScheme.tertiary
+}
+
+/**
+ * 阶段文字色：accent 只做线/点/底等装饰，凡是写字的调用点必须用这一档
+ * （马卡龙 accent 浅色下只有 1.6–2.1:1，ink 是校到 ≥4.5:1 的同族深色）。
+ */
+@Composable
+internal fun phaseInk(phase: StudyFlow.Phase): Color = when (phase) {
+    StudyFlow.Phase.OVERDUE -> Macaron.review().ink
+    StudyFlow.Phase.TODAY -> Macaron.warn().ink
+    StudyFlow.Phase.TOMORROW -> Macaron.info().ink
     StudyFlow.Phase.THIS_WEEK, StudyFlow.Phase.LATER -> MaterialTheme.colorScheme.primary
     StudyFlow.Phase.PAUSED -> MaterialTheme.colorScheme.tertiary
 }
@@ -1804,7 +1823,8 @@ internal fun FlowAdjustSheet(
                     R.string.flow_adjust_current,
                     dueDateLabel(task)
                 ),
-                color = phaseAccent(task.phase)
+                color = phaseAccent(task.phase),
+                ink = phaseInk(task.phase)
             )
             Spacer(Modifier.height(16.dp))
             Text(

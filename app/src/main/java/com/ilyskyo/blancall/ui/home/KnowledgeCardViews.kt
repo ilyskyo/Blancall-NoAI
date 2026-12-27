@@ -148,6 +148,8 @@ internal fun KnowledgeCardFace(
         modifier = modifier,
         shape = SmoothRoundedCornerShape(26.dp),
         containerColor = MaterialTheme.colorScheme.surface,
+        // 知识卡舞台是纯白页、无氛围背景：保持纸卡质感，不克隆磨砂
+        backdrop = false
     ) {
         Column(
             modifier = Modifier

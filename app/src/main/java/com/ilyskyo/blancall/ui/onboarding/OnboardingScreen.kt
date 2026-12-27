@@ -54,9 +54,10 @@ import kotlinx.coroutines.launch
 private data class OnboardingPage(
     val icon: AppIconKind,
     // 顶层表存不了 stringResource（不在组合上下文）⇒ 存资源号，渲染点再解析
-    @StringRes val title: Int,
-    @StringRes val subtitle: Int,
-    @StringRes val features: List<Int>
+    // @param: 显式钉在值参数上：Kotlin 2.3 起默认会同时落到 field，这里保持原有行为
+    @param:StringRes val title: Int,
+    @param:StringRes val subtitle: Int,
+    @param:StringRes val features: List<Int>
 )
 
 private val ONBOARDING_PAGES = listOf(

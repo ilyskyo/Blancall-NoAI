@@ -13,16 +13,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import com.ilyskyo.blancall.ui.common.Motion
-import com.ilyskyo.blancall.ui.common.MotionFade
 import com.ilyskyo.blancall.ui.common.stateSwap
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
@@ -30,36 +22,29 @@ import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import kotlin.math.abs
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
-import com.ilyskyo.blancall.ui.common.GLASS_ALPHA_DARK
-import com.ilyskyo.blancall.ui.common.GLASS_MENU_ALPHA_LIGHT
 import com.ilyskyo.blancall.ui.common.LocalIsLargeScreen
 import com.ilyskyo.blancall.ui.common.PracticeMaxWidth
 import com.ilyskyo.blancall.ui.common.GlassDropdownMenu
 import com.ilyskyo.blancall.ui.common.GlassMenuItem
-import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.GlassMenuDivider
 import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
 import com.ilyskyo.blancall.ui.common.GlassSwitch
-import com.ilyskyo.blancall.ui.theme.isBlancallDark
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -96,17 +81,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import com.ilyskyo.blancall.ui.common.tableModelOf
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import com.ilyskyo.blancall.ui.common.MotionFade
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.ilyskyo.blancall.ui.common.GLASS_ALPHA_DARK
+import com.ilyskyo.blancall.ui.common.GLASS_MENU_ALPHA_LIGHT
+import com.ilyskyo.blancall.ui.common.GlassCard
+import com.ilyskyo.blancall.ui.theme.isBlancallDark
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PracticeScreen(navController: NavController, articleIds: List<Long>, initialMode: BlancallMode? = null, resume: Boolean = false, initialSectionMode: SectionMode? = null, initialConfigId: Long = -1L, initialFocusSentence: Int = -1) {
     val vm: PracticeViewModel = viewModel()
     val article by vm.article.collectAsStateWithLifecycle()
+    // 表格文章：按表格渲染练习内容，且反向默写 / 问答默写 / 跨文 / 段落分层不可用
+    val tableModel = remember(article?.id, article?.tableData, article?.content) { tableModelOf(article) }
     val mode by vm.mode.collectAsStateWithLifecycle()
     val sentenceCloze by vm.sentenceCloze.collectAsStateWithLifecycle()
     val wordCloze by vm.wordCloze.collectAsStateWithLifecycle()
@@ -279,12 +284,13 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
         }
     }
 
-    // 外部传入初始模式时，跳过模式选择界面
-    LaunchedEffect(initialMode) {
-        if (initialMode != null) {
-            vm.setMode(initialMode)
-            modeSelected = true
-        }
+    // 外部传入初始模式时，跳过模式选择界面。
+    // 等文章加载完再判定：表格文章不支持反向默写，此时留在模式选择卡（对应项已置灰）。
+    LaunchedEffect(initialMode, tableModel, article?.id) {
+        if (initialMode == null || article == null) return@LaunchedEffect
+        if (initialMode == BlancallMode.REVERSE && tableModel != null) return@LaunchedEffect
+        vm.setMode(initialMode)
+        modeSelected = true
     }
 
     // 从练习进度恢复时跳过模式选择界面，直接进入上次练习模式
@@ -408,6 +414,11 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
             // 顶部标题：左右滑动可快速切换三种练习模式
             val latestMode by rememberUpdatedState(mode)
             val titleSwipeEnabled by rememberUpdatedState(modeSelected && !isSubmitted && customConfigName == null)
+            // 表格文章不支持反向默写：标题左右滑动只在可用模式间循环
+            val swipeModes = remember(tableModel) {
+                if (tableModel != null) listOf(BlancallMode.SENTENCE, BlancallMode.WORD) else MODE_ORDER
+            }
+            val latestSwipeModes by rememberUpdatedState(swipeModes)
             // 标题拖拽跟手：滑动时标题随手指平移（有拖拽动画，而非静止检测后跳切）
             // Animatable 支持拖拽时即时 snapTo、松手 animateTo 平滑回弹
             val titleDrag = remember { Animatable(0f) }
@@ -440,9 +451,9 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                                     val flickHard = abs(v) >= titleFlingCommitPx
                                     when {
                                         accumulated <= -TitleSwipeThreshold || (flickHard && v < 0f) ->
-                                            vm.setMode(nextMode(latestMode))
+                                            vm.setMode(nextMode(latestMode, latestSwipeModes))
                                         accumulated >= TitleSwipeThreshold || (flickHard && v > 0f) ->
-                                            vm.setMode(prevMode(latestMode))
+                                            vm.setMode(prevMode(latestMode, latestSwipeModes))
                                     }
                                 }
                                 accumulated = 0f
@@ -639,8 +650,8 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                         }
                     )
                     } // end: 沉浸模式（自定义练习隐藏）
-                    // ── 段落分层（始终显示；自定义练习隐藏）──
-                    if (customConfigName == null) {
+                    // ── 段落分层（始终显示；自定义练习 / 表格文章隐藏 —— 表格按整篇映射单元格）──
+                    if (customConfigName == null && tableModel == null) {
                     GlassMenuDivider()
                     val sectionLabel = when {
                         // 句级聚焦：只练目标句及其附近几句，跟段落选择无关，标签如实说明
@@ -928,7 +939,7 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
             ))) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
+                        BlancallSpinner(size = 26.dp)
                         Spacer(Modifier.height(12.dp))
                         Text(stringResource(com.ilyskyo.blancall.R.string.generating_blanks), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -938,7 +949,7 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                 // 等待用户选择模式（浮层会覆盖此处）
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
+                        BlancallSpinner(size = 26.dp)
                         Spacer(Modifier.height(12.dp))
                         Text(stringResource(com.ilyskyo.blancall.R.string.preparing), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -964,37 +975,84 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
                         { navController.navigate(AppRoutes.statistics(articleIds.first())) }
                     } else null
                     when (currentMode) {
-                        BlancallMode.SENTENCE -> SentenceClozeContent(
-                            blancall = sentenceCloze,
-                            showBlankLength = hintLength,
-                            showPunctuationHints = hintPunctuation,
-                            userAnswers = userAnswers,
-                            checkResults = checkResults,
-                            isSubmitted = isSubmitted,
-                            hintChars = hintChars,
-                            crossSourceInfo = crossSourceInfo,
-                            weakHints = weakHintCount,
-                            strongHints = strongHintCount,
-                            coverage = dueCoverage,
-                            onViewArticleData = viewArticleData,
-                            onBlankFocus = { vm.ensureHintTimer(it) },
-                            onAnswerChange = { i, a -> vm.updateAnswer(i, a) },
-                            onInkCommitted = { i, s, w, h -> vm.recordInkSnapshot(i, s, w, h) }
-                        )
-                        BlancallMode.WORD -> WordClozeContent(
-                            blancall = wordCloze,
-                            userAnswers = userAnswers,
-                            checkResults = checkResults,
-                            isSubmitted = isSubmitted,
-                            hintChars = hintChars,
-                            showBlankLength = hintLength,
-                            weakHints = weakHintCount,
-                            strongHints = strongHintCount,
-                            onViewArticleData = viewArticleData,
-                            onBlankFocus = { vm.ensureHintTimer(it) },
-                            onAnswerChange = { i, a -> vm.updateAnswer(i, a) },
-                            onInkCommitted = { i, s, w, h -> vm.recordInkSnapshot(i, s, w, h) }
-                        )
+                        BlancallMode.SENTENCE -> {
+                            val table = tableModel
+                            val sc = sentenceCloze
+                            if (table != null && sc != null) {
+                                TableSentenceClozeContent(
+                                    table = table,
+                                    content = article?.content.orEmpty(),
+                                    blancall = sc,
+                                    showBlankLength = hintLength,
+                                    showPunctuationHints = hintPunctuation,
+                                    userAnswers = userAnswers,
+                                    checkResults = checkResults,
+                                    isSubmitted = isSubmitted,
+                                    hintChars = hintChars,
+                                    weakHints = weakHintCount,
+                                    strongHints = strongHintCount,
+                                    coverage = dueCoverage,
+                                    onViewArticleData = viewArticleData,
+                                    onBlankFocus = { vm.ensureHintTimer(it) },
+                                    onAnswerChange = { i, a -> vm.updateAnswer(i, a) },
+                                    onInkCommitted = { i, s, w, h -> vm.recordInkSnapshot(i, s, w, h) },
+                                )
+                            } else {
+                                SentenceClozeContent(
+                                    blancall = sc,
+                                    showBlankLength = hintLength,
+                                    showPunctuationHints = hintPunctuation,
+                                    userAnswers = userAnswers,
+                                    checkResults = checkResults,
+                                    isSubmitted = isSubmitted,
+                                    hintChars = hintChars,
+                                    crossSourceInfo = crossSourceInfo,
+                                    weakHints = weakHintCount,
+                                    strongHints = strongHintCount,
+                                    coverage = dueCoverage,
+                                    onViewArticleData = viewArticleData,
+                                    onBlankFocus = { vm.ensureHintTimer(it) },
+                                    onAnswerChange = { i, a -> vm.updateAnswer(i, a) },
+                                    onInkCommitted = { i, s, w, h -> vm.recordInkSnapshot(i, s, w, h) }
+                                )
+                            }
+                        }
+                        BlancallMode.WORD -> {
+                            val table = tableModel
+                            val wc = wordCloze
+                            if (table != null && wc != null) {
+                                TableWordClozeContent(
+                                    table = table,
+                                    content = article?.content.orEmpty(),
+                                    blancall = wc,
+                                    userAnswers = userAnswers,
+                                    checkResults = checkResults,
+                                    isSubmitted = isSubmitted,
+                                    hintChars = hintChars,
+                                    showBlankLength = hintLength,
+                                    weakHints = weakHintCount,
+                                    strongHints = strongHintCount,
+                                    onViewArticleData = viewArticleData,
+                                    onBlankFocus = { vm.ensureHintTimer(it) },
+                                    onAnswerChange = { i, a -> vm.updateAnswer(i, a) },
+                                )
+                            } else {
+                                WordClozeContent(
+                                    blancall = wc,
+                                    userAnswers = userAnswers,
+                                    checkResults = checkResults,
+                                    isSubmitted = isSubmitted,
+                                    hintChars = hintChars,
+                                    showBlankLength = hintLength,
+                                    weakHints = weakHintCount,
+                                    strongHints = strongHintCount,
+                                    onViewArticleData = viewArticleData,
+                                    onBlankFocus = { vm.ensureHintTimer(it) },
+                                    onAnswerChange = { i, a -> vm.updateAnswer(i, a) },
+                                    onInkCommitted = { i, s, w, h -> vm.recordInkSnapshot(i, s, w, h) }
+                                )
+                            }
+                        }
                         BlancallMode.REVERSE -> DictationContent(
                             dictationResult = dictationResult,
                             userInput = dictationInput,
@@ -1026,133 +1084,76 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
 
     }
 
-    // ── 模式选择浮层（初次进入，未选模式时显示）──
-    //
-    // scrim 搬出缩放子树：改造前它和卡片同属一个 AnimatedVisibility 的内容，
-    // `scaleIn(0.9f)` 把**遮罩也一起缩小** —— 动画开头屏幕四周约 10% 是没变暗的页面，
-    // MediumBouncy 过冲时那块暗层还会被甩出屏外。遮罩的职责只是压暗，不需要被搬动，
-    // 所以它单独走 alpha 补间，卡片继续走缩放弹簧（法则三：位移=弹簧，alpha=tween）。
-    val pickerVisible = !modeSelected && article != null
-    PickerScrim(visible = pickerVisible)
+    // ── 初次选模式：与所有入口统一的底部面板 ──
+    // onDismiss 只把临时显隐标记归位，副作用在「取消」与「选中」之间严格分开：
+    // - 用户主动取消（遮罩 / 返回 / 下滑）→ onCancel 退出练习页，不留只转圈的未选模式空页；
+    // - 选中模式 → 等面板下滑落到底、窗口撤出组合后才回调 onModeSelected，再切模式或跳转。
+    var initialPickerSuppressed by rememberSaveable { mutableStateOf(false) }
 
-    AnimatedVisibility(
-        visible = pickerVisible,
-        enter = fadeIn(MotionFade.alpha(MotionFade.enter)) +
-                scaleIn(
-                    animationSpec = Motion.press(),
-                    initialScale = Motion.Scale.enterFrom
-                ),
-        exit = fadeOut(MotionFade.alpha(MotionFade.exit)) +
-               scaleOut(
-                   animationSpec = Motion.press(),
-                   targetScale = Motion.Scale.dismissTo
-               )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = SmoothRoundedCornerShape(24.dp),
-                // 浮层叠在内容页上，用菜单级不透明度，避免底层文字透出影响可读性
-                containerColor = MaterialTheme.colorScheme.surface,
-                containerAlpha = if (isBlancallDark()) GLASS_ALPHA_DARK else GLASS_MENU_ALPHA_LIGHT
-            ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            stringResource(com.ilyskyo.blancall.R.string.pick_practice_mode),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+    // modeSelected 一旦为 true（已开练或配置已生效），复位临时抑制标记；
+    // 之后若取消 AI / 本地难度采集把 modeSelected 置回 false，选模式面板能正常回来。
+    LaunchedEffect(modeSelected) {
+        if (modeSelected) initialPickerSuppressed = false
+    }
+
+    // 从「自定义挖空配置列表」返回且仍未开练时，恢复显示选模式面板。
+    LifecycleResumeEffect(Unit) {
+        if (!modeSelected && !showCrossCustomSheet) {
+            initialPickerSuppressed = false
+        }
+        onPauseOrDispose { }
+    }
+
+    PracticeModePickerSheet(
+        visible = !modeSelected && article != null && !initialPickerSuppressed,
+        articleTitle = if (isCrossMode) {
+            crossArticleTitles.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        } else {
+            article?.title
+        },
+        footerHint = if (guideHint) {
+            stringResource(com.ilyskyo.blancall.R.string.guide_practice_pick_hint)
+        } else {
+            null
+        },
+        tableArticle = tableModel != null,
+        showCustom = true,
+        showQa = !isCrossMode && articleIds.size == 1 && articleIds.first() > 0L,
+        onDismiss = { initialPickerSuppressed = true },
+        onCancel = { navController.popBackStack() },
+        onModeSelected = { sel ->
+            when (sel) {
+                is PickerSelection.Base -> {
+                    vm.setMode(sel.mode)
+                    modeSelected = true
+                }
+                PickerSelection.Custom -> {
+                    if (isCrossMode) {
+                        showCrossCustomSheet = true
+                    } else if (articleIds.size == 1 && articleIds.first() > 0L) {
+                        navController.navigate(
+                            AppRoutes.customClozeList(articleIds.first(), pick = true)
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            article?.title ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(20.dp))
-
-                        // 四行 + 贯穿的不透明分隔线，与锚点浮窗里的模式选项卡同一套视觉；
-                        // 只留模式名 + 自绘图形：不带 emoji、不带解释性副标题
-                        ModeOptionGroup {
-                            // 句子挖空
-                            ModeOptionRow(
-                                label = stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence),
-                                glyph = ModeGlyph.SENTENCE,
-                                onClick = {
-                                    vm.setMode(BlancallMode.SENTENCE)
-                                    modeSelected = true
-                                }
-                            )
-                            ModeOptionDivider()
-                            // 字词挖空
-                            ModeOptionRow(
-                                label = stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word),
-                                glyph = ModeGlyph.WORD,
-                                onClick = {
-                                    vm.setMode(BlancallMode.WORD)
-                                    modeSelected = true
-                                }
-                            )
-                            ModeOptionDivider()
-                            // 反向默写
-                            ModeOptionRow(
-                                label = stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse),
-                                glyph = ModeGlyph.REVERSE,
-                                onClick = {
-                                    vm.setMode(BlancallMode.REVERSE)
-                                    modeSelected = true
-                                }
-                            )
-                            // 跨文复习专属：「自定义挖空」—— 按文章分别指定要应用的挖空配置
-                            if (isCrossMode) {
-                                ModeOptionDivider()
-                                ModeOptionRow(
-                                    label = stringResource(com.ilyskyo.blancall.R.string.custom_cloze),
-                                    glyph = ModeGlyph.CUSTOM,
-                                    onClick = { showCrossCustomSheet = true }
-                                )
-                            }
-                            // 问答默写：独立页面。只有单篇练习才能确定问答卡的归属，
-                            // 跨文复习不显示；点进来后原练习页被替换，返回直接回上一级。
-                            if (!isCrossMode && articleIds.size == 1 && articleIds.first() > 0L) {
-                                ModeOptionDivider()
-                                ModeOptionRow(
-                                    label = stringResource(com.ilyskyo.blancall.R.string.qa_dictation),
-                                    glyph = ModeGlyph.QA,
-                                    onClick = {
-                                        modeSelected = true
-                                        val route = navController.currentDestination?.route
-                                        navController.navigate(AppRoutes.qaDictation(articleIds.first())) {
-                                            if (route != null) {
-                                                popUpTo(route) { inclusive = true }
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-
-                        if (guideHint) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                stringResource(com.ilyskyo.blancall.R.string.guide_practice_pick_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    } else {
+                        initialPickerSuppressed = false
                     }
+                }
+                PickerSelection.QaDictation -> {
+                    if (tableModel == null && !isCrossMode && articleIds.size == 1 && articleIds.first() > 0L) {
+                        modeSelected = true
+                        val route = navController.currentDestination?.route
+                        navController.navigate(AppRoutes.qaDictation(articleIds.first())) {
+                            if (route != null) {
+                                popUpTo(route) { inclusive = true }
+                            }
+                        }
+                    } else {
+                        initialPickerSuppressed = false
+                    }
+                }
             }
         }
-    }
+    )
 
     // ── 未完成提交确认弹窗 ──
     AnimatedOverlayPresence(visible = showIncompleteDialog) {
@@ -1193,41 +1194,20 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
         )
     }
 
-    // ── 二级：切换模式 BottomSheet ──
-    AnimatedOverlayPresence(visible = showModeSheet) {
-        GlassModalBottomSheet(
-            onDismissRequest = { showModeSheet = false },
-            // 抓手用 GlassModalBottomSheet 的全局默认短横线，不再各面板自绘。
-        ) {
-            Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 36.dp)) {
-                Text(stringResource(com.ilyskyo.blancall.R.string.switch_practice_mode), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(20.dp))
-                // 句子挖空
-                RadioListItem(
-                    emoji = "📝", label = stringResource(com.ilyskyo.blancall.R.string.cloze_mode_sentence),
-                    desc = stringResource(com.ilyskyo.blancall.R.string.mode_sentence_line),
-                    selected = mode == BlancallMode.SENTENCE,
-                    onClick = { vm.setMode(BlancallMode.SENTENCE); showModeSheet = false }
-                )
-                // 字词挖空
-                RadioListItem(
-                    emoji = "🔤", label = stringResource(com.ilyskyo.blancall.R.string.cloze_mode_word),
-                    desc = stringResource(com.ilyskyo.blancall.R.string.mode_word_line),
-                    selected = mode == BlancallMode.WORD,
-                    onClick = { vm.setMode(BlancallMode.WORD); showModeSheet = false }
-                )
-                // 反向默写
-                RadioListItem(
-                    emoji = "✍️", label = stringResource(com.ilyskyo.blancall.R.string.cloze_mode_reverse),
-                    desc = stringResource(com.ilyskyo.blancall.R.string.mode_reverse_line),
-                    selected = mode == BlancallMode.REVERSE,
-                    onClick = { vm.setMode(BlancallMode.REVERSE); showModeSheet = false }
-                )
-                Spacer(Modifier.height(24.dp))
-            }
+    // ── 二级：切换模式 BottomSheet（与初次选模式同一套面板与行视觉，多一枚当前勾选）──
+    PracticeModePickerSheet(
+        visible = showModeSheet,
+        title = stringResource(com.ilyskyo.blancall.R.string.switch_practice_mode),
+        articleTitle = article?.title,
+        currentMode = mode,
+        tableArticle = tableModel != null,
+        showCustom = false,
+        showQa = false,
+        onDismiss = { showModeSheet = false },
+        onModeSelected = { sel ->
+            if (sel is PickerSelection.Base) vm.setMode(sel.mode)
         }
-    }
+    )
 
     // ── 跨文复习「自定义挖空」：按文章分别选择配置（未选择/配置被删的文章自然不参与挖空）──
     AnimatedOverlayPresence(visible = showCrossCustomSheet) {
@@ -1237,7 +1217,10 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
             .map { it.articleId to it.articleTitle }
         CrossCustomClozeSheet(
             articles = crossArticles,
-            onDismiss = { showCrossCustomSheet = false },
+            onDismiss = {
+                showCrossCustomSheet = false
+                initialPickerSuppressed = false
+            },
             onStart = { configs ->
                 if (vm.startCrossCustomPractice(configs)) {
                     showCrossCustomSheet = false
@@ -1353,32 +1336,3 @@ fun PracticeScreen(navController: NavController, articleIds: List<Long>, initial
     }
 }
 
-/**
- * 模式选择浮层的模态遮罩：压暗底层 + 消费点击。
- *
- * 补间器住在这一层而不是练习页里：之前宿主直接读 `pickerScrimAlpha > 0f` 当存在判据，
- * 于是淡入的每一帧都重组整个练习页（页面里有正文渲染与评分条）。现在只有绘制失效。
- * 名字不能就叫 alpha —— graphicsLayer 的 lambda 里那会解析到 scope 自己的属性。
- */
-@Composable
-private fun PickerScrim(visible: Boolean) {
-    val scrimAlpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = MotionFade.alpha(MotionFade.enter),
-        label = "pickerScrim"
-    )
-    if (visible || scrimAlpha > 0f) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = scrimAlpha }
-                // 模态遮罩：压暗底层页面，毛玻璃叠在内容页上不会显得"透穿破图"
-                .background(Color.Black.copy(alpha = 0.32f))
-                // 消费点击：浮层显示时阻断底层页面交互
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() }
-                ) { },
-        )
-    }
-}

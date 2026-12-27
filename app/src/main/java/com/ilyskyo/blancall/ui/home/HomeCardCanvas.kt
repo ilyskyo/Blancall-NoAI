@@ -818,6 +818,14 @@ fun HomeCardCanvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(SmoothRoundedCornerShape(18.dp))
+                    // 空画布提示不再是一行悬浮的彩色文字：给一个淡底 + 细描边的"空槽位"，
+                    // 既表明可点，又和周围马卡龙卡保持同一套材质语言
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        SmoothRoundedCornerShape(18.dp)
+                    )
                     .pressClick { cbAdd() }
                     .padding(vertical = 28.dp),
                 contentAlignment = Alignment.Center,

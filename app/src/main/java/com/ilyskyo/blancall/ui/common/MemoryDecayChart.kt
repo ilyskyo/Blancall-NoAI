@@ -200,15 +200,15 @@ fun MemoryDecayChart(
         ) {
             Text(androidx.compose.ui.res.stringResource(com.ilyskyo.blancall.R.string.decay_today),
                 style = MaterialTheme.typography.labelSmall,
-                color = labelColor, fontSize = 9.sp)
+                color = labelColor, fontSize = 10.sp)
             Text(androidx.compose.ui.res.stringResource(
                     com.ilyskyo.blancall.R.string.decay_watermark, (threshold * 100).toInt()),
                 style = MaterialTheme.typography.labelSmall,
-                color = thresholdColor, fontSize = 9.sp)
+                color = thresholdColor, fontSize = 10.sp)
             Text(androidx.compose.ui.res.stringResource(
                     com.ilyskyo.blancall.R.string.decay_days_after, n - 1),
                 style = MaterialTheme.typography.labelSmall,
-                color = labelColor, fontSize = 9.sp)
+                color = labelColor, fontSize = 10.sp)
         }
         Spacer(Modifier.height(4.dp))
         Row(

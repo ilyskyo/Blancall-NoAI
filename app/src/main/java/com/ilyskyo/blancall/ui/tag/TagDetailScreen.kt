@@ -14,29 +14,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,17 +45,25 @@ import com.ilyskyo.blancall.data.repository.RecordRepository
 import com.ilyskyo.blancall.data.repository.TagStore
 import com.ilyskyo.blancall.ui.common.AmbientBackground
 import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.StatItem
 import com.ilyskyo.blancall.ui.common.pressClick
 import com.ilyskyo.blancall.ui.common.TagChipUi
 import com.ilyskyo.blancall.ui.common.TagDot
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 
 /**
  * 标签主页：一个标签的「文章 + 学习数据 + 出口」。
@@ -106,7 +107,6 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
     }
 
     var pendingPracticeArticleId by remember { mutableLongStateOf(0L) }
-    var practiceButtonRect by remember { mutableStateOf(Rect.Zero) }
     var showModePicker by remember { mutableStateOf(false) }
 
     Box(
@@ -154,7 +154,7 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
 
             when {
                 !storeReady -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.width(28.dp).height(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
                 tag == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -204,7 +204,7 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                                                 navController.navigate(AppRoutes.cross(ids))
                                             }
                                         },
-                                        enabled = memberArticles.size >= 2,
+                                        enabled = memberArticles.size >= 2 && memberArticles.none { it.isTable },
                                         modifier = Modifier.weight(1f).height(40.dp),
                                     ) {
                                         Text(
@@ -281,20 +281,8 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
                                 onOpen = { navController.navigate(AppRoutes.reader(article.id)) },
                                 onPractice = {
                                     pendingPracticeArticleId = article.id
-                                    practiceButtonRect = Rect.Zero
                                     showModePicker = true
                                 },
-                                practiceModifier = if (article.id == pendingPracticeArticleId) {
-                                    Modifier.onGloballyPositioned { coords ->
-                                        val pos = coords.positionInWindow()
-                                        practiceButtonRect = Rect(
-                                            pos.x,
-                                            pos.y,
-                                            pos.x + coords.size.width,
-                                            pos.y + coords.size.height,
-                                        )
-                                    }
-                                } else Modifier,
                             )
                         }
                     }
@@ -303,9 +291,10 @@ fun TagDetailScreen(navController: NavController, tagId: Long) {
         }
     }
 
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showModePicker,
-        anchorRect = practiceButtonRect.takeIf { it != Rect.Zero },
+        articleTitle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.title,
+        tableArticle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.isTable == true,
         onDismiss = { showModePicker = false },
         onModeSelected = { selection ->
             showModePicker = false
@@ -331,7 +320,6 @@ private fun TagArticleRow(
     article: Article,
     onOpen: () -> Unit,
     onPractice: () -> Unit,
-    practiceModifier: Modifier,
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -372,7 +360,7 @@ private fun TagArticleRow(
             Spacer(Modifier.width(10.dp))
             GlassButton(
                 onClick = onPractice,
-                modifier = Modifier.heightIn(min = 34.dp).then(practiceModifier),
+                modifier = Modifier.heightIn(min = 34.dp),
             ) {
                 Text(
                     stringResource(R.string.reader_start_practice),

@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
+import com.ilyskyo.blancall.ui.theme.isBlancallDark
 
 /** 浮条圆角：与卡片同一族的「大圆角」，但因为面积小，视觉上是一条胶囊。 */
 private val ToastShape = SmoothRoundedCornerShape(16.dp)
@@ -41,8 +43,9 @@ private val ToastShape = SmoothRoundedCornerShape(16.dp)
  * 交互：**整条可点**（[PressTier.Plain]，只压暗不缩放 —— 整行宽的条缩一下像布局错位），
  * 右侧那颗「撤销」是给可发现性的按钮，点哪儿都一样。
  *
- * 配色用 inverseSurface / inverseOnSurface：浅色主题下是深底浅字、深色主题下反过来，
- * 与页面上的卡片天然分层，不需要再叠一层模糊或渐变（本项目禁止 gradient）。
+ * 配色：浅色主题用 inverseSurface（深底浅字）；深色主题**不**用反色（= 浅米白浮条，
+ * 压在纯黑页面上是最刺眼的一块），改用提亮一档的 surfaceContainerHigh + 细描边 + 主色
+ * 「撤销」，与卡片同层、不发光。不叠模糊或渐变（本项目禁止 gradient）。
  *
  * [visible] 由调用方控制，自动消失的计时也在调用方 —— 停留多久取决于这条提示能不能撤销，
  * 那是语义决定的，不是这个纯展示组件该猜的。
@@ -58,14 +61,20 @@ fun UndoToast(
     val canUndo = undoLabel != null && onUndo != null
     // 智能转换在这里不可用（可空值来自参数、被 lambda 捕获），取局部别名后判定一次
     val undo = onUndo
+    val isDark = isBlancallDark()
+    val toastBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.inverseSurface
+    val toastFg = if (isDark) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.inverseOnSurface
+    val undoText = if (isDark) MaterialTheme.colorScheme.primary else toastFg
+    val undoPill = if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else toastFg.copy(alpha = 0.16f)
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
         // 两头都写明谱子：不写给库默认值时，减动效下不会坍缩（见 TransitionGuardTest）
         enter = slideInVertically(Motion.toastSlide()) { height -> height } +
             fadeIn(MotionFade.alpha(MotionFade.enter)),
+        // 退场淡出用 enter 档（180ms）：原来的 exit 档只有 120ms，气泡会在滑出还没结束前先淡没
         exit = slideOutVertically(Motion.toastSlide()) { height -> height } +
-            fadeOut(MotionFade.alpha(MotionFade.exit))
+            fadeOut(MotionFade.alpha(MotionFade.enter))
     ) {
         Row(
             modifier = Modifier
@@ -79,7 +88,8 @@ fun UndoToast(
                     spotColor = Color.Black.copy(alpha = 0.14f)
                 )
                 .clip(ToastShape)
-                .background(MaterialTheme.colorScheme.inverseSurface)
+                .background(toastBg)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0f), ToastShape)
                 .then(
                     if (canUndo && undo != null) {
                         Modifier.pressClick(tier = PressTier.Plain, onClick = undo)
@@ -93,7 +103,7 @@ fun UndoToast(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+                color = toastFg,
                 modifier = Modifier.weight(1f)
             )
             if (canUndo && undo != null) {
@@ -101,7 +111,7 @@ fun UndoToast(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.16f))
+                        .background(undoPill)
                         .pressClick(tier = PressTier.Container, onClick = undo)
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -109,7 +119,7 @@ fun UndoToast(
                         text = undoLabel.orEmpty(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.inverseOnSurface
+                        color = undoText
                     )
                 }
             }

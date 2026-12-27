@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
             val file = getApplication<Application>().filesDir.resolve("practice_state_${articleId}.json")
             withContext(Dispatchers.IO) {
                 val json = org.json.JSONObject()
+                json.put("sentenceKeySchema", 2)
                 json.put("articleId", state.articleId)
                 json.put("mode", state.mode)
                 json.put("status", state.status.name)

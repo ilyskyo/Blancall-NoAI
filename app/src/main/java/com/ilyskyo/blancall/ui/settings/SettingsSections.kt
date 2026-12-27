@@ -45,6 +45,7 @@ import com.ilyskyo.blancall.ui.common.AppIcon
 import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.BlancallMochiHost
 import com.ilyskyo.blancall.ui.common.HapticTier
 import com.ilyskyo.blancall.ui.common.rememberHaptic
 import com.ilyskyo.blancall.ui.common.GlassButton
@@ -100,6 +101,7 @@ import com.ilyskyo.blancall.ui.theme.AppearanceSnapshot
 import com.ilyskyo.blancall.ui.theme.AppearanceStore
 import com.ilyskyo.blancall.ui.common.GlassModalBottomSheet
 import com.ilyskyo.blancall.ui.tag.TagColorPicker
+import com.ilyskyo.blancall.ui.common.appOutlinedTextFieldColors
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -110,6 +112,9 @@ import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.Date
 import java.util.Locale
+import ui.feice.mochi.picker.MochiTime
+import ui.feice.mochi.picker.MochiTimePicker
+import ui.feice.mochi.picker.MochiWheelPickerColors
 
 /**
  * 练习记录体积预算：超过就在设置页给一句「建议导出备份」。
@@ -710,6 +715,7 @@ internal fun StudyDurationSettings() {
             title = { Text(stringResource(com.ilyskyo.blancall.R.string.custom_daily_goal_title)) },
             text = {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = customMinutesInput,
                     onValueChange = { input ->
                         customMinutesInput = input.filter { it.isDigit() }.take(4)
@@ -1263,6 +1269,7 @@ internal fun ReminderSettingsCard() {
             title = { Text(stringResource(com.ilyskyo.blancall.R.string.custom_goal_title)) },
             text = {
                 OutlinedTextField(
+                    colors = appOutlinedTextFieldColors(),
                     value = customGoalInput,
                     onValueChange = { input ->
                         customGoalInput = input.filter { it.isDigit() }.take(3)
@@ -1293,8 +1300,14 @@ internal fun ReminderSettingsCard() {
     }
 }
 
-// ========== 简易时间选择弹窗 ==========
+// ========== 时间选择弹窗（mochi 滚轮） ==========
 
+/**
+ * 24 小时制双列滚轮（时 / 分），替换原先的手输输入框：
+ * - 滚轮本身由 mochi 提供：1:1 跟手、松手吸附、每滚一格轻震；
+ * - 预设胶囊保留，点了之后滚轮动画滚到对应时间；
+ * - 确认/取消、标题与落盘口径与旧版完全一致（只改选择方式，不改存的值）。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TimePickerDialog(
@@ -1304,9 +1317,26 @@ private fun TimePickerDialog(
     onConfirm: (hour: Int, minute: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    // 以 currentHour/currentMinute 为 key，避免外部时间变化时输入框仍显示旧值
-    var hourText by remember(currentHour) { mutableStateOf(currentHour.toString().padStart(2, '0')) }
-    var minuteText by remember(currentMinute) { mutableStateOf(currentMinute.toString().padStart(2, '0')) }
+    // 以 currentHour/currentMinute 为 key，避免外部时间变化时滚轮仍停在旧值
+    var selected by remember(currentHour, currentMinute) {
+        mutableStateOf(
+            MochiTime(
+                hour = currentHour.coerceIn(0, 23),
+                minute = currentMinute.coerceIn(0, 59),
+            )
+        )
+    }
+    val confirmHaptic = rememberHaptic(HapticTier.Confirm)
+    // 跟随系统 12/24 小时制：设置页时间行与通知都用 DateFormat.getTimeFormat 显示，
+    // 滚轮跟同一口径，避免「行上写着 8:00 PM、弹窗里是 20:00」两套写法。
+    val context = LocalContext.current
+    val is24Hour = remember(context) { android.text.format.DateFormat.is24HourFormat(context) }
+    // 滚轮颜色跟随当前 MaterialTheme（含深色纯黑 / 米黄底 / 动态取色）
+    val wheelColors = MochiWheelPickerColors(
+        content = MaterialTheme.colorScheme.onSurface,
+        disabledContent = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+        selection = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isBlancallDark()) 0.24f else 0.12f),
+    )
 
     BlancallAlertDialog(
         onDismissRequest = onDismiss,
@@ -1314,51 +1344,14 @@ private fun TimePickerDialog(
         title = { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // 手动输入区域
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(com.ilyskyo.blancall.R.string.hours_unit), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = hourText,
-                            onValueChange = { v ->
-                                if (v.length <= 2 && v.all { it.isDigit() }) {
-                                    hourText = v
-                                }
-                            },
-                            modifier = Modifier.width(80.dp),
-                            singleLine = true,
-                            placeholder = { Text("0-23", style = MaterialTheme.typography.bodySmall) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                            shape = SmoothRoundedCornerShape(10.dp)
-                        )
-                    }
-                    Text(" : ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(com.ilyskyo.blancall.R.string.minutes_short), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = minuteText,
-                            onValueChange = { v ->
-                                if (v.length <= 2 && v.all { it.isDigit() }) {
-                                    minuteText = v
-                                }
-                            },
-                            modifier = Modifier.width(80.dp),
-                            singleLine = true,
-                            placeholder = { Text("0-59", style = MaterialTheme.typography.bodySmall) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                            shape = SmoothRoundedCornerShape(10.dp)
-                        )
-                    }
+                BlancallMochiHost {
+                    MochiTimePicker(
+                        time = selected,
+                        onTimeChange = { selected = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        is24Hour = is24Hour,
+                        colors = wheelColors,
+                    )
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -1376,14 +1369,9 @@ private fun TimePickerDialog(
                         stringResource(com.ilyskyo.blancall.R.string.preset_8pm) to Pair(20, 0),
                         stringResource(com.ilyskyo.blancall.R.string.preset_9pm) to Pair(21, 0)
                     ).forEach { (label, time) ->
-                        val h = hourText.toIntOrNull() ?: -1
-                        val m = minuteText.toIntOrNull() ?: -1
-                        val isActive = h == time.first && m == time.second
+                        val isActive = selected.hour == time.first && selected.minute == time.second
                         AssistChip(
-                            onClick = {
-                                hourText = time.first.toString().padStart(2, '0')
-                                minuteText = time.second.toString().padStart(2, '0')
-                            },
+                            onClick = { selected = MochiTime(time.first, time.second) },
                             label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                             shape = SmoothRoundedCornerShape(8.dp),
                             colors = AssistChipDefaults.assistChipColors(
@@ -1399,9 +1387,8 @@ private fun TimePickerDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val h = (hourText.toIntOrNull() ?: currentHour).coerceIn(0, 23)
-                    val m = (minuteText.toIntOrNull() ?: currentMinute).coerceIn(0, 59)
-                    onConfirm(h, m)
+                    confirmHaptic()
+                    onConfirm(selected.hour, selected.minute)
                 },
                 shape = SmoothRoundedCornerShape(10.dp)
             ) { Text(stringResource(com.ilyskyo.blancall.R.string.ok)) }

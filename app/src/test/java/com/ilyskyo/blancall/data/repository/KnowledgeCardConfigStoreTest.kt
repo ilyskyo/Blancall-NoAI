@@ -163,10 +163,10 @@ class KnowledgeCardConfigStoreTest {
     @Test
     fun `newer version and corrupt files block writes`() {
         val file = temp.newFile().also { it.delete() }
-        file.writeText("""{"version":2,"articles":{}}""")
+        file.writeText("""{"version":3,"articles":{}}""")
         val s = KnowledgeCardConfigStore.createForTest(file)
         assertNull(s.saveConfig(1L, KnowledgeCardConfigStore.Config(0L, "A", 0L, listOf(builtin()))))
-        assertTrue(file.readText().contains("\"version\":2"))
+        assertTrue(file.readText().contains("\"version\":3"))
 
         val file2 = temp.newFile().also { it.delete() }
         val s2 = KnowledgeCardConfigStore.createForTest(file2)

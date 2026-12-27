@@ -7,6 +7,7 @@ import com.ilyskyo.blancall.ui.navigation.AppRoutes
 
 import com.ilyskyo.blancall.ui.common.rememberDataReady
 import com.ilyskyo.blancall.ui.common.CoachMark
+import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.CoachShape
 import com.ilyskyo.blancall.ui.common.coachAnchor
 import com.ilyskyo.blancall.ui.common.rememberCoachAnchor
@@ -23,10 +24,9 @@ import android.widget.Toast
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -39,8 +39,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
-import com.ilyskyo.blancall.ui.common.AnimatedOverlayPresence
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
 import com.ilyskyo.blancall.ui.common.animateListItem
 import com.ilyskyo.blancall.ui.common.heroElement
@@ -53,18 +53,12 @@ import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.AutoHideNavBarOnFlag
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -83,7 +77,8 @@ import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.data.repository.FsrsStateStore
 import com.ilyskyo.blancall.data.repository.RecordRepository
 import com.ilyskyo.blancall.data.repository.TagStore
-import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.DeleteConfirmDialog
 import com.ilyskyo.blancall.ui.common.GlassButton
 import com.ilyskyo.blancall.ui.common.GlassCard
@@ -98,11 +93,11 @@ import com.ilyskyo.blancall.ui.common.TagChipUi
 import com.ilyskyo.blancall.ui.common.TagDot
 import com.ilyskyo.blancall.ui.common.rememberAutoHideNavBarOnScroll
 import com.ilyskyo.blancall.ui.common.toChipUis
-import com.ilyskyo.blancall.ui.common.pressClick
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.tag.TagPickerSheet
 import com.ilyskyo.blancall.ui.theme.AppPrefs
+import com.ilyskyo.blancall.ui.theme.Dimens
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import com.ilyskyo.blancall.ui.viewmodel.ArticleViewModel
 import kotlinx.coroutines.Dispatchers
@@ -111,6 +106,15 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import com.ilyskyo.blancall.ui.common.BackButton
+import com.ilyskyo.blancall.ui.common.pressClick
 
 @Composable
 fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
@@ -217,7 +221,6 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     // 模式选择弹窗
     var showModePicker by remember { mutableStateOf(false) }
     var pendingPracticeArticleId by remember { mutableLongStateOf(0L) }
-    var practiceButtonRect by remember { mutableStateOf(Rect.Zero) }
     var showExportDialog by remember { mutableStateOf(false) }
     // 导出对话框的预选文章（多选态快捷导出用；空 = 不预选）
     var exportPreselectIds by remember { mutableStateOf(setOf<Long>()) }
@@ -335,6 +338,18 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
         )
         // 底部导航固定启用：ListScreen 作为底部导航 tab，无返回键（切 home 即返回）
         // 标题严格保持原字号与单行；右侧动作按优先级保留，放不下的自动收进最右侧「⋯」。
+        // 顶栏动作统一为自绘图标按钮（搜索/导入/文章组/导出，同一套 24 单位描边语言）；
+        // 文案 label 只供读屏与溢出的「⋯」菜单，不在按钮上出现。
+        // 顶栏动作数量按设备形态封顶（用最小屏宽，不随横竖屏漂移）：
+        // 平板 ≥600dp 全部摆在外面（含 AI 启用时的「AI 对话记录」第 5 枚）；
+        // 手机 3 枚（导出收进 ⋮）；小屏手机 2 枚（文章组、导出等都进 ⋮）。
+        // 预算不够时下面仍会按优先级自动收进 ⋮，两条规则取更严的那个。
+        val smallestWidthDp = LocalConfiguration.current.smallestScreenWidthDp
+        val headerIconCap = when {
+            smallestWidthDp >= 600 -> 5
+            smallestWidthDp >= 360 -> 3
+            else -> 2
+        }
         ListHeader(
             title = if (crossSelectMode) {
                 stringResource(com.ilyskyo.blancall.R.string.selected_count, selectedIds.size)
@@ -342,7 +357,8 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                 stringResource(com.ilyskyo.blancall.R.string.nav_articles)
             },
             selecting = crossSelectMode,
-            normalActions = listOf(
+            iconCap = headerIconCap,
+            normalActions = listOfNotNull(
                 // 搜索是内容页的高频动作：优先级最高，窄屏也保留在栏上。
                 ListHeaderAction(
                     key = "search",
@@ -354,6 +370,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                     key = "import",
                     label = stringResource(com.ilyskyo.blancall.R.string.import_action),
                     priority = 1,
+                    icon = AppIconKind.Import,
                 ) { navController.navigate(AppRoutes.IMPORT) },
                 ListHeaderAction(
                     key = "groups",
@@ -365,6 +382,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                     key = "export",
                     label = stringResource(com.ilyskyo.blancall.R.string.export_action),
                     priority = 3,
+                    icon = AppIconKind.Export,
                 ) {
                     if (articles.isEmpty()) {
                         Toast.makeText(context, noArticlesToExportMsg, Toast.LENGTH_SHORT).show()
@@ -509,7 +527,7 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                BlancallSpinner(size = 26.dp)
             }
         } else {
         // 空态 ⇄ 筛选无结果 ⇄ 列表三块内容原先各自换 subtree，切换时整块硬切
@@ -529,26 +547,12 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppIcon(
-                            kind = AppIconKind.Inbox,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(com.ilyskyo.blancall.R.string.no_articles),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = { navController.navigate(AppRoutes.IMPORT) },
-                            shape = SmoothRoundedCornerShape(10.dp)
-                        ) {
-                            Text(stringResource(com.ilyskyo.blancall.R.string.import_first_article))
-                        }
-                    }
+                    BlancallEmptyState(
+                        icon = AppIconKind.Inbox,
+                        title = stringResource(com.ilyskyo.blancall.R.string.no_articles),
+                        actionLabel = stringResource(com.ilyskyo.blancall.R.string.import_first_article),
+                        onAction = { navController.navigate(AppRoutes.IMPORT) },
+                    )
                 }
                 // 筛选后无结果：给出清除入口（避免"文章凭空消失"的困惑）
                 1 -> Box(
@@ -557,20 +561,15 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(com.ilyskyo.blancall.R.string.no_articles_in_filter),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = {
+                    BlancallEmptyState(
+                        icon = AppIconKind.Filter,
+                        title = stringResource(com.ilyskyo.blancall.R.string.no_articles_in_filter),
+                        actionLabel = stringResource(com.ilyskyo.blancall.R.string.clear_filter),
+                        onAction = {
                             applyGroupFilter(0L)
                             applyTagFilter(emptySet(), false)
-                        }) {
-                            Text(stringResource(com.ilyskyo.blancall.R.string.clear_filter))
-                        }
-                    }
+                        },
+                    )
                 }
                 2 -> {
                     // 列数按窗口档位自适应（与底栏/侧栏同一 M3 边界 600dp）：
@@ -631,10 +630,6 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                         },
                                     showCheckbox = crossSelectMode,
                                     isSelected = article.id in selectedIds,
-                                    practiceModifier = if (article.id == pendingPracticeArticleId) Modifier.onGloballyPositioned { coords ->
-                                        val pos = coords.positionInWindow()
-                                        practiceButtonRect = Rect(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
-                                    } else Modifier
                                 )
                             }
                         }
@@ -685,10 +680,6 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                                         },
                                     showCheckbox = crossSelectMode,
                                     isSelected = article.id in selectedIds,
-                                    practiceModifier = if (article.id == pendingPracticeArticleId) Modifier.onGloballyPositioned { coords ->
-                                        val pos = coords.positionInWindow()
-                                        practiceButtonRect = Rect(pos.x, pos.y, pos.x + coords.size.width, pos.y + coords.size.height)
-                                    } else Modifier
                                 )
                             }
                         }
@@ -761,6 +752,8 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
                             exitCrossSelect()
                             navController.navigate(AppRoutes.cross(joinedArticleIds = ids))
                         },
+                        // 跨文复习不支持表格文章：选中里含表格就置灰不可点
+                        enabled = articles.none { it.id in selectedIds && it.isTable },
                         modifier = Modifier.weight(1f),
                         shape = SmoothRoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
@@ -898,9 +891,11 @@ fun ListScreen(navController: NavController, onBack: (() -> Unit)? = null) {
     }
 
     // 模式选择弹窗：常驻组件，内部状态控制显隐，保证退场动画完整播放
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showModePicker,
-        anchorRect = practiceButtonRect,
+        articleTitle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.title,
+        // 表格文章：反向默写 / 问答默写置灰不可点，自定义挖空仍可用
+        tableArticle = articles.firstOrNull { it.id == pendingPracticeArticleId }?.isTable == true,
         onDismiss = { showModePicker = false },
         onModeSelected = { sel ->
             showModePicker = false
@@ -934,7 +929,6 @@ internal fun ArticleCard(
     onPractice: () -> Unit,
     showCheckbox: Boolean = false,
     isSelected: Boolean = false,
-    practiceModifier: Modifier = Modifier
 ) {
     val statusText = when (val s = reviewStatus) {
         is EbbinghausScheduler.ReviewStatus.NOT_STARTED -> null
@@ -949,9 +943,9 @@ internal fun ArticleCard(
     GlassCard(
         modifier = modifier.heroElement("article/${article.id}")
             .fillMaxWidth(),
-        // 与首页卡片同一档「卡片级」圆角（HOME_CARD_SHAPE = 20dp）：
+        // 与首页卡片同一档「卡片级」圆角（HOME_CARD_SHAPE = Dimens.radiusCard）：
         // 14dp 在这张约 370×72dp 的横向卡片上显得生硬，也与首页观感断层
-        shape = SmoothRoundedCornerShape(20.dp),
+        shape = SmoothRoundedCornerShape(Dimens.radiusCard),
         // 列表含数十张卡片：关闭逐卡毛玻璃模糊背板，改用半透明染色层，
         // 既保留玻璃观感又彻底消除进入列表时的 GPU 模糊卡顿
         backdrop = false,
@@ -1029,7 +1023,7 @@ internal fun ArticleCard(
                 // 开始练习：固定卡片右侧垂直居中（不再独占一行），胶囊圆角更精致
                 Button(
                     onClick = onPractice,
-                    modifier = practiceModifier.height(40.dp),
+                    modifier = Modifier.height(40.dp),
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp)
                 ) {
@@ -1191,7 +1185,7 @@ private data class ListHeaderAction(
  * 列表页顶栏：标题严格不动，右侧动作放不下就收进「⋯」。
  *
  * 改造前标题用 `weight(1f)` 与右侧按钮均分：英文标题 «My Articles» 遇到
- * «Import / Export» 时只剩几个字宽，被压成一字一行（2026-11-05 用户截图）。
+ * «AI chat history / Import / Export» 时只剩一个字宽，被压成一字一行（2026-11-05 用户截图）。
  * 现在标题按自然宽度单行显示、绝不收缩；动作组按 [ListHeaderAction.priority] 贪心保留，
  * 只要有任意一项放不下，就在最右侧出现「⋯」把剩下的收进去；全部放得下时不显示「⋯」。
  *
@@ -1205,6 +1199,8 @@ private fun ListHeader(
     normalActions: List<ListHeaderAction>,
     selectActions: List<ListHeaderAction>,
     modifier: Modifier = Modifier,
+    /** 栏上最多摆几枚图标动作（按设备形态给的封顶；文字动作不计入）。 */
+    iconCap: Int = Int.MAX_VALUE,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -1240,6 +1236,7 @@ private fun ListHeader(
                 ListHeaderActions(
                     actions = if (isSelecting) selectActions else normalActions,
                     budgetPx = actionsBudgetPx,
+                    iconCap = iconCap,
                 )
             }
         }
@@ -1251,6 +1248,7 @@ private fun ListHeader(
 private fun ListHeaderActions(
     actions: List<ListHeaderAction>,
     budgetPx: Float,
+    iconCap: Int,
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -1271,19 +1269,23 @@ private fun ListHeaderActions(
             ).size.width + textButtonPaddingPx
         }
     }
-    val visibleIndices = remember(actions, widthsPx, budgetPx) {
+    val visibleIndices = remember(actions, widthsPx, budgetPx, iconCap) {
         val allWidthPx = widthsPx.sum() + gapPx * (actions.size - 1).coerceAtLeast(0)
-        if (allWidthPx <= budgetPx) {
+        val iconCount = actions.count { it.icon != null }
+        if (allWidthPx <= budgetPx && iconCount <= iconCap) {
             actions.indices.toList()
         } else {
-            // 先给「⋯」和它前面的间距留位，再按优先级贪心保留
+            // 先给「⋯」和它前面的间距留位，再按优先级贪心保留；图标动作数受 iconCap 封顶
             var remainingPx = budgetPx - iconButtonWidthPx - gapPx
             val kept = mutableListOf<Int>()
+            var keptIcons = 0
             actions.indices.sortedBy { actions[it].priority }.forEach { index ->
+                val isIcon = actions[index].icon != null
                 val costPx = widthsPx[index] + gapPx
-                if (costPx <= remainingPx) {
+                if (costPx <= remainingPx && (!isIcon || keptIcons < iconCap)) {
                     kept += index
                     remainingPx -= costPx
+                    if (isIcon) keptIcons++
                 }
             }
             kept.sorted()
@@ -1346,6 +1348,17 @@ private fun ListHeaderActions(
                                 action.onClick()
                             },
                             enabled = action.enabled,
+                            // 收进「⋯」的图标动作在菜单里保留同一枚自绘图标，和栏上形态对得上
+                            leadingIcon = action.icon?.let { kind ->
+                                {
+                                    AppIcon(
+                                        kind = kind,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        contentDescription = null,
+                                    )
+                                }
+                            },
                             label = {
                                 Text(
                                     text = action.label,

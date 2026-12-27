@@ -34,7 +34,8 @@ fun DeleteConfirmDialog(
     BlancallAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(message) },
+        // 正文走次级文字色（M3 对话框：标题 onSurface、支持文本 onSurfaceVariant），标题/正文层次分明
+        text = { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         confirmButton = {
             Button(
                 onClick = {

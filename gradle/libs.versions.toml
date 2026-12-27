@@ -8,7 +8,7 @@ espressoCore = "3.7.0"
 # lifecycle 全模块统一版本，避免 runtimeKtx 与 viewmodel-compose 不一致
 lifecycle = "2.11.0"
 activityCompose = "1.13.0"
-kotlin = "2.2.10"
+kotlin = "2.3.21"
 composeBom = "2026.09.00"
 navigationCompose = "2.10.2"
 pdfboxAndroid = "2.0.27.0"
@@ -20,7 +20,9 @@ motionPrediction = "1.0.0"
 # 液态玻璃 vendored 源码里 LiquidTracker 的弹性动画用（原 AAR 的两个依赖之一）
 dynamicanimation = "1.1.0"
 # 底部导航栏液态玻璃（Kyant0 Backdrop，Compose 原生图层折射）
-backdrop = "1.0.0"
+backdrop = "1.0.6"
+# mochi-compose：触感底层、滚轮选择器、引导等增强组件（不替换现有主题/导航）
+mochi = "0.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -49,6 +51,7 @@ androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidge
 androidx-input-motionprediction = { group = "androidx.input", name = "input-motionprediction", version.ref = "motionPrediction" }
 androidx-dynamicanimation = { group = "androidx.dynamicanimation", name = "dynamicanimation", version.ref = "dynamicanimation" }
 backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
+mochi-compose = { group = "io.github.feice11", name = "mochi-compose", version.ref = "mochi" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

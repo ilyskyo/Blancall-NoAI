@@ -54,7 +54,11 @@ internal fun QuickAddQaSheet(
     var question by remember(paragraph) { mutableStateOf("") }
     var answer by remember(paragraph) { mutableStateOf("") }
     val sentences = remember(paragraph) {
-        SentenceSplitter.split(paragraph).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        // 规范切句已折叠软换行（中文直连、英文补空格），这里直接展示即可。
+        SentenceSplitter.split(paragraph)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
     }
     // 内容自带 verticalScroll：外层 GlassModalBottomSheet 默认再包一层滚动，
     // 内层会收到无限高约束而崩溃（长按段落闪退根因），故关闭外层滚动。

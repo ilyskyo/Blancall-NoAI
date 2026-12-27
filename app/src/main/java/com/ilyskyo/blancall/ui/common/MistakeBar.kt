@@ -84,13 +84,16 @@ fun MistakeBar(
             MistakeRow(stringResource(R.string.mistake_bar_missing), missing, total, MaterialTheme.colorScheme.tertiary)
         }
         if (extra > 0) {
-            MistakeRow(stringResource(R.string.mistake_bar_extra), extra, total, MaterialTheme.colorScheme.secondary)
+            // 薄荷绿：与「顺序错误」的 primary 必须分开 —— theme 里 secondary == primary，
+            // 旧写法让「多填」和「顺序错」同色，读成同一类错。
+            MistakeRow(stringResource(R.string.mistake_bar_extra), extra, total, Macaron.continueP().accent)
         }
         if (order > 0) {
             MistakeRow(stringResource(R.string.mistake_bar_order), order, total, MaterialTheme.colorScheme.primary)
         }
         if (incorrect > 0) {
-            MistakeRow(stringResource(R.string.mistake_bar_incorrect), incorrect, total, MaterialTheme.colorScheme.errorContainer)
+            // 中性灰：浅色 errorContainer(#FFDAD6) 在纸白卡上几乎不可见，深色 (#93000A) 又太重
+            MistakeRow(stringResource(R.string.mistake_bar_incorrect), incorrect, total, MaterialTheme.colorScheme.outline)
         }
     }
 }

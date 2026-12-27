@@ -4,6 +4,7 @@
 package com.ilyskyo.blancall.data.database
 
 import android.util.Log
+import com.ilyskyo.blancall.algorithm.TableCodec
 import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.util.AtomicFiles
 import kotlinx.coroutines.Dispatchers
@@ -91,12 +92,30 @@ class ArticleStorage(private val filePath: String) {
                 var author = obj.optString("author", "")
                 var body = content
                 // 旧数据迁移：早期导入把素材库的作者行当成正文首行存了进来
-                //（形如 "韩愈\n\n古之学者必有师…"），这里把它搬回 author 字段
-                if (author.isBlank()) {
+                //（形如 "韩愈\n\n古之学者必有师…"），这里把它搬回 author 字段。
+                // ⚠ 表格文章绝不能走这条迁移：它的正文首段是表头单元格（「知识点」这种短词），
+                // 长得和"作者行"一模一样，一旦被搬走，content 与 tableData 的线性文本不再相等，
+                // 表格渲染会被判为不一致而整篇退回纯文本（真机已复现）。
+                if (author.isBlank() && obj.optString("tableData", "").isBlank()) {
                     extractAuthorFromBody(content)?.let { (a, rest) ->
                         author = a
                         body = rest
                         migrated = true
+                    }
+                }
+                // 表格正文自愈：正文必须等于表格的线性文本。
+                // 历史版本曾被上面那条「作者行迁移」搬走首段（表格首段就是表头「知识点」），
+                // 一旦不一致，练习页与阅读页都会静默退回纯文本 —— 在这里按表格重算一次正文。
+                val tableJson = obj.optString("tableData", "")
+                if (tableJson.isNotBlank()) {
+                    TableCodec.decode(tableJson)?.let { t ->
+                        val expected = TableCodec.linearize(t).text
+                        if (expected.isNotBlank() && expected != body) {
+                            body = expected
+                            // 表头被误当成作者时一并清掉，避免表格文章顶着「作者：知识点」
+                            if (author.isNotBlank() && expected.startsWith("$author\n\n")) author = ""
+                            migrated = true
+                        }
                     }
                 }
                 val article = Article(
@@ -106,7 +125,8 @@ class ArticleStorage(private val filePath: String) {
                     createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
                     updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
                     autoIndent = obj.optBoolean("autoIndent", true),
-                    author = author
+                    author = author,
+                    tableData = obj.optString("tableData", "")
                 )
                 loaded.add(article)
                 if (article.id > maxId) maxId = article.id
@@ -253,6 +273,7 @@ class ArticleStorage(private val filePath: String) {
                     obj.put("updatedAt", article.updatedAt)
                     obj.put("autoIndent", article.autoIndent)
                     obj.put("author", article.author)
+                    if (article.tableData.isNotEmpty()) obj.put("tableData", article.tableData)
                     jsonArray.put(obj)
                 }
                 // 原子写 + fsync 统一到 AtomicFiles（tmp → fsync → .bak → rename → 目录 fsync）

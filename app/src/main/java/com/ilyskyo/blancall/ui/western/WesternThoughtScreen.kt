@@ -23,7 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.ilyskyo.blancall.ui.theme.SmoothRoundedCornerShape
 import com.ilyskyo.blancall.ui.theme.isBlancallDark
@@ -42,7 +41,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -59,14 +57,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,7 +86,7 @@ import com.ilyskyo.blancall.data.model.Article
 import com.ilyskyo.blancall.ui.theme.AppPrefs
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.TagStore
-import com.ilyskyo.blancall.ui.practice.AdaptiveModePicker
+import com.ilyskyo.blancall.ui.practice.PracticeModePickerSheet
 import com.ilyskyo.blancall.ui.practice.PickerSelection
 import com.ilyskyo.blancall.ui.settings.BatchImportResult
 import com.ilyskyo.blancall.ui.settings.buildPackBatchItems
@@ -121,6 +117,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.ilyskyo.blancall.ui.common.TopBarTitle
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * 内置素材库（可扩展卡片页）。
@@ -431,12 +431,11 @@ private fun LibraryCard(
             Spacer(Modifier.width(6.dp))
 
             // ④ 右侧 chevron（不要 paddingEnd 让 chevron 贴边，更精致）
+            // 注意 size 后不能再挂 padding：那会把内容约束压成 4×18dp，箭头只剩一条竖缝。
             AppIcon(
                 kind = AppIconKind.ChevronRight,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 14.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -982,9 +981,9 @@ fun LibraryContentPage(
     }
 
     // 顶栏「练习」：先弹出练习模式选择选项卡，选定后再导入并进入对应练习
-    AdaptiveModePicker(
+    PracticeModePickerSheet(
         visible = showPracticePicker,
-        anchorRect = null,
+        articleTitle = pendingPracticeLabel.ifBlank { null },
         onDismiss = { showPracticePicker = false },
         onModeSelected = { sel ->
             showPracticePicker = false

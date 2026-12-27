@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.view.HapticFeedbackConstants
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,6 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.ilyskyo.blancall.ui.theme.AppPrefs
+import ui.feice.mochi.utils.MochiHapticProfile
+import ui.feice.mochi.utils.MochiHaptics
+import ui.feice.mochi.utils.rememberMochiHaptics
 
 /**
  * 触感事件的**语义档位**。
@@ -109,19 +111,40 @@ private fun resolveVibrator(context: Context): Vibrator? =
     }
 
 /**
+ * 语义档位 → mochi 触感动作。
+ *
+ * mochi 的 [MochiHaptics] 走 `View.performHapticFeedback` 的语义常量：
+ * CONFIRM / GESTURE_THRESHOLD_ACTIVATE（API 34+）/ REJECT / CLOCK_TICK，
+ * 在支持的机型上由系统触感引擎按机型调校，比固定时长/幅度的直振细腻。
+ */
+private fun MochiHaptics.perform(tier: HapticTier) {
+    when (tier) {
+        HapticTier.Toggle -> tick()
+        HapticTier.Confirm -> confirm()
+        HapticTier.Threshold -> threshold()
+        HapticTier.Destructive -> reject()
+    }
+}
+
+/**
  * 关键交互的统一触感反馈。
  *
- * 实现取向：**优先系统振动服务直振**（[VibrationEffect.createOneShot] /
- * [VibrationEffect.createWaveform]）。原因：Compose 的 `HapticFeedbackType.LongPress`
- * 走 `View.performHapticFeedback`，在部分定制 ROM 上会被系统触感策略弱化到几乎无感
- * （用户反馈「长按没有震动」）；直振的幅度/时长可控，各机型表现一致。
+ * 实现取向：**按强度档位分流**
+ * - 标准档（默认）：走 mochi 的语义触感（CONFIRM / 阈值 / REJECT / 刻度），
+ *   由系统触感引擎按机型调校，手感更细腻。
+ * - 轻 / 强两档：仍走系统振动服务直振（[VibrationEffect.createOneShot] /
+ *   [VibrationEffect.createWaveform]）。原因：语义触感没有强度档位，而用户选
+ *   「轻」「强」时要的是可预期的更轻/更重；同时直振兜住部分定制 ROM 弱化
+ *   `performHapticFeedback` 的情况（用户曾反馈「长按没有震动」）。
  * `createOneShot`/`createWaveform` 是 API 26，本项目 minSdk 26 —— 不需要版本守卫。
  *
  * 也**故意不去镜像系统的全局触感开关**（`VibratorManager` 在这个版本也没有可读的
  * 触感设置项）：读开关等于把「定制 ROM 弱化触感」这个问题重新请回来。
  * 用户想关，用设置页里自己的「触感强度：关」。
  *
- * 兜底：设备无振动器或直振失败时退回 View 的 LONG_PRESS，静默失败不影响主流程。
+ * 兜底：设备无振动器或直振失败时退回 mochi 的语义触感（不再写死 LONG_PRESS），
+ * 静默失败不影响主流程；宿主关闭了触感反馈（`isHapticFeedbackEnabled == false`）
+ * 时 `performHapticFeedback` 是空操作，标准档也会退回直振。
  *
  * 用法（可自由捕获进手势闭包 / NestedScrollConnection）：
  * ```
@@ -136,23 +159,28 @@ fun rememberHaptic(tier: HapticTier = HapticTier.Confirm): () -> Unit {
     // 从 StateFlow 读而不是读一次快照：设置页里改了强度，
     // 正在屏幕上的那些调用点要立刻拿到新闭包，不必退回上一页再进来才生效。
     val level = AppPrefs.hapticLevelFlow.collectAsState().value.toHapticLevel()
-    return remember(context, view, tier, level) {
+    val mochiHaptics = rememberMochiHaptics(MochiHapticProfile.IosLike)
+    return remember(context, view, tier, level, mochiHaptics) {
         {
             if (level == HapticLevel.Off) {
                 Unit
             } else {
                 val effective = tier.withLevel(level)
-                val vibrated = runCatching {
-                    val vibrator = resolveVibrator(context)
-                    if (vibrator != null && vibrator.hasVibrator()) {
-                        vibrator.vibrate(buildEffect(effective))
-                        true
-                    } else {
-                        false
+                if (level == HapticLevel.Standard && view.isHapticFeedbackEnabled) {
+                    runCatching { mochiHaptics.perform(tier) }
+                } else {
+                    val vibrated = runCatching {
+                        val vibrator = resolveVibrator(context)
+                        if (vibrator != null && vibrator.hasVibrator()) {
+                            vibrator.vibrate(buildEffect(effective))
+                            true
+                        } else {
+                            false
+                        }
+                    }.getOrDefault(false)
+                    if (!vibrated) {
+                        runCatching { mochiHaptics.perform(effective) }
                     }
-                }.getOrDefault(false)
-                if (!vibrated) {
-                    runCatching { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
                 }
                 Unit
             }

@@ -55,8 +55,11 @@ import com.ilyskyo.blancall.data.model.toPracticeMode
 import com.ilyskyo.blancall.data.repository.ArticleRepository
 import com.ilyskyo.blancall.data.repository.RecordRepository
 import com.ilyskyo.blancall.ui.common.AmbientBackground
+import com.ilyskyo.blancall.ui.common.AppIconKind
 import com.ilyskyo.blancall.ui.common.BackButton
 import com.ilyskyo.blancall.ui.common.BlancallAlertDialog
+import com.ilyskyo.blancall.ui.common.BlancallEmptyState
+import com.ilyskyo.blancall.ui.common.BlancallSpinner
 import com.ilyskyo.blancall.ui.common.GlassCard
 import com.ilyskyo.blancall.ui.common.animateListItem
 import com.ilyskyo.blancall.ui.common.pressClick
@@ -202,26 +205,22 @@ fun PracticeHistoryScreen(
 
             if (!recordsReady) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    BlancallSpinner(size = 26.dp)
                 }
             } else if (filtered.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            stringResource(
-                                if (dayEpoch > 0L) R.string.practice_history_empty_day
-                                else R.string.no_practice_history
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (dayEpoch > 0L || errorType != null) {
-                            Spacer(Modifier.height(10.dp))
-                            TextButton(onClick = { dayEpoch = 0L; errorType = null }) {
-                                Text(stringResource(R.string.clear_filter))
-                            }
-                        }
-                    }
+                    val hasFilter = dayEpoch > 0L || errorType != null
+                    BlancallEmptyState(
+                        icon = AppIconKind.Insights,
+                        title = stringResource(
+                            if (dayEpoch > 0L) R.string.practice_history_empty_day
+                            else R.string.no_practice_history
+                        ),
+                        actionLabel = if (hasFilter) stringResource(R.string.clear_filter) else null,
+                        onAction = if (hasFilter) {
+                            { dayEpoch = 0L; errorType = null }
+                        } else null,
+                    )
                 }
             } else {
                 LazyColumn(
